@@ -2,7 +2,17 @@
 
 <img src="docs/logo.png" width="140" alt="Forge Browser">
 
-Yerel (native) Android tarayıcı. **[APK indir](https://github.com/FaikStark/forge-browser/releases/latest/download/ForgeBrowser.apk)**
+Android ve Windows için tarayıcı.
+
+## İndir
+| Platform | Bağlantı |
+|---|---|
+| **Windows** 10/11 (64 bit) | **[ForgeBrowser-Kurulum.exe indir](https://github.com/FaikStark/Forge-Browser/releases/download/windows/ForgeBrowser-Kurulum.exe)** |
+| **Android** 8+ | [APK indir](https://github.com/FaikStark/forge-browser/releases/latest/download/ForgeBrowser.apk) (imzalı sürüm yayınlanınca çalışır) |
+
+Tüm sürümler: [Releases](https://github.com/FaikStark/Forge-Browser/releases)
+
+Windows uyarısı çıkarsa: **Ek bilgi > Yine de çalıştır** (kurulum dosyası henüz imzalı değil).
 
 ## Özellikler
 - Sekmeler, gizli sekme, uyuyan sekmeler (RAM sınırı)

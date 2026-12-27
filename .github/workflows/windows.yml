@@ -4,6 +4,8 @@ on:
     branches: [main]
     paths: ['desktop/**', '.github/workflows/windows.yml']
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: windows-latest
@@ -28,3 +30,11 @@ jobs:
         with: { name: acilis-testi, path: desktop/smoke }
       - uses: actions/upload-artifact@v4
         with: { name: ForgeBrowser-Windows, path: desktop/dist/ForgeBrowser-Kurulum.exe }
+      - name: Releases'a koy
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view windows >/dev/null 2>&1 || gh release create windows --target "$GITHUB_SHA" --title "Forge Browser Windows" --latest=false \
+            --notes "ForgeBrowser-Kurulum.exe dosyasını indirip çalıştır. İmzasız olduğu için Windows uyarırsa: Ek bilgi > Yine de çalıştır. USB için: Menü > USB Kurulum."
+          gh release upload windows dist/ForgeBrowser-Kurulum.exe --clobber
