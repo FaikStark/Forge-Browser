@@ -1,0 +1,18 @@
+{
+  "name": "forge-browser",
+  "productName": "Forge Browser",
+  "version": "1.0.0",
+  "description": "Forge Browser masaustu",
+  "author": "Stark Forge",
+  "main": "src/main.js",
+  "scripts": { "start": "electron .", "test": "node --test", "dist": "electron-builder --win nsis --publish never" },
+  "devDependencies": { "electron": "^38.0.0", "electron-builder": "^26.0.0" },
+  "build": {
+    "appId": "com.starkforge.browser",
+    "files": ["src/**", "ui/**", "package.json"],
+    "directories": { "output": "dist", "buildResources": "build" },
+    "win": { "icon": "build/icon.png", "target": "nsis", "artifactName": "ForgeBrowser-Kurulum.exe" },
+    "nsis": { "oneClick": false, "perMachine": false, "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true, "shortcutName": "Forge Browser", "include": "build/installer.nsh" }
+  }
+}

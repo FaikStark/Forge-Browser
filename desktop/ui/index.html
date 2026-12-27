@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https: data:">
+<title>Forge Browser</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="strip"><div id="tabs"></div><button id="addBtn" title="Yeni sekme (Ctrl+T)"></button><button id="searchBtn" title="Sekmelerde ara"></button></div>
+<div id="bar">
+  <button id="backBtn" title="Geri"></button><button id="fwdBtn" title="İleri"></button><button id="reloadBtn" title="Yenile"></button><button id="homeBtn" title="Ana sayfa"></button>
+  <form id="addressForm"><button type="button" id="shieldBtn" title="Forge Kalkan"></button><input id="address" placeholder="Ara ya da adres yaz" autocomplete="off" spellcheck="false"><button type="button" id="starBtn" title="Yer imine ekle"></button></form>
+  <button id="keyBtn" title="Şifreler"></button><button id="menuBtn" title="Menü"></button>
+</div>
+<div id="main"><div id="home"></div><div id="views"></div><div id="panel" hidden></div>
+  <form id="findBar" hidden><input id="findText" placeholder="Sayfada bul"><button type="button" id="findClose"></button></form>
+</div>
+<div id="menu" hidden></div>
+<div id="modal" hidden></div>
+<div id="toast" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>

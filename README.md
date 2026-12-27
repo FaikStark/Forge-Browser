@@ -12,6 +12,10 @@ Yerel (native) Android tarayıcı. **[APK indir](https://github.com/FaikStark/fo
 - Yer imleri, geçmiş, indirme, sayfada bul, masaüstü sitesi, PDF kaydetme
 - 5 tema rengi
 
+## Windows (masaüstü + USB)
+Kod `desktop/` klasöründe. Actions > Windows çalışmasından `ForgeBrowser-Windows` indirilir ve kurulur.
+USB için: Menü > USB Kurulum. USB sürümünde veriler USB'de kalır; şifreler ve geçmiş kopyalanmaz.
+
 ## Yayınlama (bir kez)
 1. GitHub'da herkese açık `forge-browser` deposu aç ve bu dosyaları yükle (`.github` klasörü dahil).
 2. Settings > Secrets and variables > Actions: `KEYSTORE_B64` ve `KEYSTORE_PASS` ekle (ayrı verilen gizli dosyadan).
