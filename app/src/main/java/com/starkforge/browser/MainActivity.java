@@ -36,12 +36,9 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.EditText;
 import android.widget.FrameLayout;
-import android.widget.GridLayout;
 import android.widget.ImageButton;
-import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
-import android.widget.ScrollView;
 import android.widget.TextView;
 
 import org.json.JSONArray;
@@ -58,22 +55,27 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public class MainActivity extends Activity {
-    private static final int FILES = 1, BOOKMARKS = 2;
+    private static final int FILES = 1, BOOKMARKS = 2, VOICE = 3;
     private static final int[] ACCENTS = {0xFFFF6A1A, 0xFFFF2D2D, 0xFF22D3EE, 0xFF8B5CF6, 0xFF7CFF4F};
     private static final String[] ACCENT_NAMES = {"Kor turuncu", "Zırh kırmızısı", "Reaktör mavisi", "Mor", "Neon yeşil"};
 
     /** Bir sekme. web == null ise sekme uyuyor ya da ana sayfada. */
-    private static final class Tab {
+    static final class Tab {
         WebView web;
+        Bitmap thumb;
+        String group = "";
         String url = "", title = "Yeni sekme";
         boolean incognito, desktop;
         long used;
         volatile int blocked;
     }
 
-    private final List<Tab> tabs = new ArrayList<>();
-    private Tab current;
-    private Store store;
+    final List<Tab> tabs = new ArrayList<>();
+    Tab current;
+    Store store;
+    private Screens screens;
+    private FrameLayout panel;
+    private LinearLayout bar;
     private FrameLayout content, fullscreen;
     private LinearLayout chrome;
     private EditText address;
@@ -86,6 +88,7 @@ public class MainActivity extends Activity {
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         store = new Store(this);
+        screens = new Screens(this);
         build();
         JSONArray saved = store.list("tabs");
         for (int i = 0; i < saved.length(); i++) {
@@ -93,6 +96,7 @@ public class MainActivity extends Activity {
             Tab t = new Tab();
             t.url = o.optString("u");
             t.title = o.optString("t");
+            t.group = o.optString("g");
             tabs.add(t);
         }
         String link = linkOf(getIntent());
@@ -124,9 +128,11 @@ public class MainActivity extends Activity {
         chrome = new LinearLayout(this);
         chrome.setOrientation(LinearLayout.VERTICAL);
 
-        LinearLayout top = new LinearLayout(this);
+        bar = new LinearLayout(this);
+        LinearLayout top = bar;
         top.setGravity(Gravity.CENTER_VERTICAL);
-        top.setPadding(dp(8), dp(6), dp(8), dp(6));
+        top.setPadding(dp(4), dp(6), dp(4), dp(6));
+        top.addView(Ui.icon(this, R.drawable.ic_home, "Ana sayfa", v -> home()), dp(44), dp(44));
         shield = Ui.icon(this, R.drawable.ic_shield, "Engelleyici", v -> shieldDialog());
         top.addView(shield, dp(44), dp(44));
         address = new EditText(this);
@@ -149,38 +155,32 @@ public class MainActivity extends Activity {
             return false;
         });
         top.addView(address, new LinearLayout.LayoutParams(0, dp(44), 1));
-        chrome.addView(top);
-
-        progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
-        chrome.addView(progress, new LinearLayout.LayoutParams(-1, dp(3)));
-        content = new FrameLayout(this);
-        chrome.addView(content, new LinearLayout.LayoutParams(-1, 0, 1));
-
-        LinearLayout bottom = new LinearLayout(this);
-        bottom.setBackgroundColor(Ui.PANEL);
-        bottom.addView(Ui.icon(this, R.drawable.ic_back, "Geri", v -> {
-            if (current.web != null && current.web.canGoBack()) current.web.goBack(); else home();
-        }), new LinearLayout.LayoutParams(0, dp(54), 1));
-        bottom.addView(Ui.icon(this, R.drawable.ic_forward, "İleri", v -> {
-            if (current.web != null && current.web.canGoForward()) current.web.goForward();
-        }), new LinearLayout.LayoutParams(0, dp(54), 1));
-        bottom.addView(Ui.icon(this, R.drawable.ic_home, "Ana sayfa", v -> home()), new LinearLayout.LayoutParams(0, dp(54), 1));
         FrameLayout tabsButton = new FrameLayout(this);
-        tabsButton.addView(Ui.icon(this, R.drawable.ic_tabs, "Sekmeler", v -> tabDialog()), -1, -1);
+        tabsButton.addView(Ui.icon(this, R.drawable.ic_tabs, "Sekmeler", v -> screens.tabs()), -1, -1);
         tabCount = new TextView(this);
         tabCount.setTextSize(11);
         tabCount.setTextColor(Ui.TEXT);
         tabsButton.addView(tabCount, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
-        bottom.addView(tabsButton, new LinearLayout.LayoutParams(0, dp(54), 1));
-        bottom.addView(Ui.icon(this, R.drawable.ic_menu, "Menü", v -> menu()), new LinearLayout.LayoutParams(0, dp(54), 1));
-        chrome.addView(bottom);
+        top.addView(tabsButton, dp(44), dp(44));
+        top.addView(Ui.icon(this, R.drawable.ic_more, "Menü", v -> screens.menu(v)), dp(40), dp(44));
 
-        outer.addView(chrome);
+        progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        content = new FrameLayout(this);
+        panel = new FrameLayout(this);
+        panel.setBackgroundColor(Ui.BG);
+        panel.setClickable(true);
+        panel.setVisibility(View.GONE);
+        placeBar();
+
+        FrameLayout stack = new FrameLayout(this);
+        stack.addView(chrome);
+        stack.addView(panel);
+        outer.addView(stack);
         fullscreen = new FrameLayout(this);
         fullscreen.setVisibility(View.GONE);
         fullscreen.setBackgroundColor(Ui.BG);
         outer.addView(fullscreen);
-        chrome.setOnApplyWindowInsetsListener((v, in) -> {
+        stack.setOnApplyWindowInsetsListener((v, in) -> {
             if (Build.VERSION.SDK_INT >= 30) {
                 android.graphics.Insets s = in.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.ime()
                         | WindowInsets.Type.displayCutout());
@@ -195,71 +195,39 @@ public class MainActivity extends Activity {
         tint();
     }
 
-    private int accent() { return ACCENTS[store.p.getInt("accent", 0) % ACCENTS.length]; }
+    int accent() { return ACCENTS[store.p.getInt("accent", 0) % ACCENTS.length]; }
 
-    private void tint() {
+    String accentName() { return ACCENT_NAMES[store.p.getInt("accent", 0) % ACCENTS.length]; }
+
+    void placeBar() {
+        chrome.removeAllViews();
+        boolean bottom = store.p.getBoolean("bottomBar", false);
+        if (!bottom) chrome.addView(bar);
+        if (!bottom) chrome.addView(progress, new LinearLayout.LayoutParams(-1, dp(3)));
+        chrome.addView(content, new LinearLayout.LayoutParams(-1, 0, 1));
+        if (bottom) chrome.addView(progress, new LinearLayout.LayoutParams(-1, dp(3)));
+        if (bottom) chrome.addView(bar);
+    }
+
+    void openPanel(View v) {
+        panel.removeAllViews();
+        panel.addView(v);
+        panel.setVisibility(View.VISIBLE);
+    }
+
+    void closePanel() {
+        panel.removeAllViews();
+        panel.setVisibility(View.GONE);
+    }
+
+    void tint() {
         progress.setProgressTintList(android.content.res.ColorStateList.valueOf(accent()));
         shield.setColorFilter(store.p.getBoolean("adblock", true) ? accent() : Ui.DIM);
     }
 
-    /** Yerel ana sayfa: logo ve yer imi kutulari. */
-    private View homeView() {
-        ScrollView scroll = new ScrollView(this);
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setGravity(Gravity.CENTER_HORIZONTAL);
-        box.setPadding(dp(16), dp(40), dp(16), dp(24));
-        ImageView logo = new ImageView(this);
-        logo.setImageResource(R.drawable.logo);
-        box.addView(logo, dp(120), dp(120));
-        box.addView(label(current.incognito ? "Gizli sekme" : "FORGE", 28, Ui.TEXT));
-        box.addView(label(current.incognito ? "Bu sekme geçmişe yazılmaz. Çerezler diğer sekmelerle ortaktır."
-                : store.p.getInt("total", 0) + " reklam ve izleyici engellendi", 13, Ui.DIM));
-        JSONArray marks = store.list("bookmarks");
-        if (marks.length() == 0) {
-            marks.put(Store.item("YouTube", "https://m.youtube.com"));
-            marks.put(Store.item("Wikipedia", "https://tr.wikipedia.org"));
-            marks.put(Store.item("GitHub", "https://github.com"));
-            marks.put(Store.item("Stark Forge", "https://starkforge.site"));
-        }
-        GridLayout grid = new GridLayout(this);
-        grid.setColumnCount(4);
-        grid.setPadding(0, dp(24), 0, 0);
-        int cell = (getResources().getDisplayMetrics().widthPixels - dp(32)) / 4;
-        for (int i = 0; i < marks.length() && i < 16; i++) {
-            JSONObject m = marks.optJSONObject(i);
-            LinearLayout tile = new LinearLayout(this);
-            tile.setOrientation(LinearLayout.VERTICAL);
-            tile.setGravity(Gravity.CENTER_HORIZONTAL);
-            tile.setPadding(dp(4), dp(8), dp(4), dp(8));
-            String name = m.optString("t").isEmpty() ? m.optString("u") : m.optString("t");
-            TextView letter = label(name.substring(0, 1).toUpperCase(), 22, accent());
-            letter.setBackground(Ui.round(this, Ui.FIELD, 16));
-            tile.addView(letter, dp(56), dp(56));
-            TextView text = label(name, 12, Ui.DIM);
-            text.setSingleLine(true);
-            text.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            tile.addView(text, -1, -2);
-            tile.setOnClickListener(v -> go(m.optString("u")));
-            grid.addView(tile, new ViewGroup.LayoutParams(cell, -2));
-        }
-        box.addView(grid);
-        scroll.addView(box);
-        return scroll;
-    }
-
-    private TextView label(String s, int size, int color) {
-        TextView t = new TextView(this);
-        t.setText(s);
-        t.setTextSize(size);
-        t.setTextColor(color);
-        t.setGravity(Gravity.CENTER);
-        return t;
-    }
-
     // ---------- Sekmeler ----------
 
-    private void newTab(String url, boolean incognito) {
+    void newTab(String url, boolean incognito) {
         Tab t = new Tab();
         t.url = url;
         t.incognito = incognito;
@@ -267,7 +235,8 @@ public class MainActivity extends Activity {
         select(t);
     }
 
-    private void select(Tab t) {
+    void select(Tab t) {
+        snapshot();
         if (current != null && current.web != null) current.web.onPause();
         current = t;
         t.used = System.nanoTime();
@@ -286,16 +255,17 @@ public class MainActivity extends Activity {
             current.web.onResume();
             content.addView(current.web);
         } else {
-            content.addView(homeView());
+            content.addView(NewTabPage.build(this, current.incognito));
         }
         address.setText(current.url);
+        address.setVisibility(current.web == null ? View.INVISIBLE : View.VISIBLE);
         address.clearFocus();
         progress.setVisibility(View.INVISIBLE);
         tabCount.setText(String.valueOf(tabs.size()));
     }
 
     /** RAM siniri: en son kullanilan N sekme disindakiler uyutulur. */
-    private void sleepOldTabs() {
+    void sleepOldTabs() {
         int limit = store.p.getInt("limit", 5);
         List<Tab> awake = new ArrayList<>();
         for (Tab t : tabs) if (t.web != null) awake.add(t);
@@ -310,8 +280,14 @@ public class MainActivity extends Activity {
         t.web = null;
     }
 
-    private void close(Tab t) {
+    void close(Tab t) {
         int i = tabs.indexOf(t);
+        if (!t.incognito && !t.url.isEmpty()) {
+            JSONArray old = store.list("closed"), a = new JSONArray();
+            a.put(Store.item(t.title, t.url));
+            for (int k = 0; k < old.length() && k < 24; k++) a.put(old.opt(k));
+            store.save("closed", a);
+        }
         destroy(t);
         tabs.remove(t);
         if (tabs.isEmpty()) { current = null; newTab("", false); }
@@ -319,43 +295,63 @@ public class MainActivity extends Activity {
         else { tabCount.setText(String.valueOf(tabs.size())); persist(); }
     }
 
-    private void persist() {
+    void persist() {
         JSONArray a = new JSONArray();
         int index = 0;
         for (Tab t : tabs) {
             if (t.incognito) continue;
             if (t == current) index = a.length();
-            a.put(Store.item(t.title, t.url));
+            JSONObject o = Store.item(t.title, t.url);
+            try { o.put("g", t.group); }
+            catch (org.json.JSONException e) { throw new IllegalStateException(e); }
+            a.put(o);
         }
         store.p.edit().putString("tabs", a.toString()).putInt("current", index).apply();
     }
 
-    private void tabDialog() {
-        String[] names = new String[tabs.size()];
-        for (int i = 0; i < names.length; i++) {
-            Tab t = tabs.get(i);
-            names[i] = (t == current ? "▸ " : "") + (t.incognito ? "[Gizli] " : "") + t.title
-                    + (t.web == null && !t.url.isEmpty() ? "  (uyuyor)" : "");
-        }
-        new AlertDialog.Builder(this).setTitle("Sekmeler")
-                .setItems(names, (d, w) -> new AlertDialog.Builder(this).setTitle(tabs.get(w).title)
-                        .setItems(new String[]{"Aç", "Kapat"}, (d2, x) -> {
-                            if (x == 0) select(tabs.get(w)); else close(tabs.get(w));
-                        }).show())
-                .setPositiveButton("Yeni sekme", (d, w) -> newTab("", false))
-                .setNeutralButton("Gizli sekme", (d, w) -> newTab("", true))
-                .show();
+    /** Sekme izgarasi icin kucuk resim. */
+    void snapshot() {
+        if (current == null || content.getChildCount() == 0) return;
+        View v = content.getChildAt(0);
+        if (v.getWidth() == 0 || v.getHeight() == 0) return;
+        float scale = 360f / v.getWidth();
+        Bitmap b = Bitmap.createBitmap(360, Math.min(520, Math.max(1, (int) (v.getHeight() * scale))), Bitmap.Config.RGB_565);
+        android.graphics.Canvas c = new android.graphics.Canvas(b);
+        c.drawColor(Ui.BG);
+        c.scale(scale, scale);
+        c.translate(-v.getScrollX(), -v.getScrollY());
+        v.draw(c);
+        current.thumb = b;
+    }
+
+    void refreshHome() {
+        if (current.web == null) show();
+    }
+
+    void focusAddress() {
+        address.setVisibility(View.VISIBLE);
+        address.requestFocus();
+        getSystemService(InputMethodManager.class).showSoftInput(address, 0);
+    }
+
+    void voiceSearch() {
+        try {
+            startActivityForResult(new Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                    .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                            android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM), VOICE);
+        } catch (ActivityNotFoundException e) { Ui.toast(this, "Sesli arama bu telefonda yok"); }
     }
 
     // ---------- Gezinme ----------
 
-    private void go(String input) {
+    void go(String input) {
         String s = input.trim();
         if (s.isEmpty()) return;
         String url;
         if (s.startsWith("http://") || s.startsWith("https://")) url = s;
         else if (!s.contains(" ") && s.contains(".") && !s.startsWith(".") && !s.endsWith(".")) url = "https://" + s;
         else url = store.searchUrl(s);
+        if (url.startsWith("http://") && store.p.getBoolean("httpsOnly", false)) url = "https://" + url.substring(7);
         if (current.web == null) current.web = createWeb(current);
         current.url = url;
         current.web.loadUrl(url);
@@ -387,7 +383,7 @@ public class MainActivity extends Activity {
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         if (tab.incognito) s.setCacheMode(WebSettings.LOAD_NO_CACHE);
         applySettings(tab, w);
-        CookieManager.getInstance().setAcceptThirdPartyCookies(w, false);
+        CookieManager.getInstance().setAcceptThirdPartyCookies(w, store.p.getBoolean("cookies3", false));
         w.setWebViewClient(client(tab));
         w.setWebChromeClient(chromeClient(tab));
         w.setDownloadListener((url, agent, disposition, mime, length) -> download(url, agent, disposition, mime));
@@ -420,6 +416,10 @@ public class MainActivity extends Activity {
 
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 String url = r.getUrl().toString();
+                if (URLUtil.isHttpUrl(url) && r.isForMainFrame() && store.p.getBoolean("httpsOnly", false) && !r.isRedirect()) {
+                    v.loadUrl("https://" + url.substring(7));
+                    return true;
+                }
                 if (URLUtil.isHttpUrl(url) || URLUtil.isHttpsUrl(url)) return false;
                 if (r.hasGesture()) openExternal(url);
                 return true;
@@ -562,47 +562,49 @@ public class MainActivity extends Activity {
         b.show();
     }
 
-    private void menu() {
-        String[] items = {"Yeni sekme", "Gizli sekme", "Yenile", "Yer imine ekle", "Yer imleri", "Geçmiş",
-                "İndirilenler", "Şifreler", "Bu siteye şifre doldur", "Bu sayfadaki şifreyi kaydet",
-                "Sayfada bul", "Paylaş", "Masaüstü sitesi", "PDF olarak kaydet", "Ayarlar"};
-        new AlertDialog.Builder(this).setItems(items, (d, w) -> {
-            WebView web = current.web;
-            switch (w) {
-                case 0: newTab("", false); break;
-                case 1: newTab("", true); break;
-                case 2: if (web != null) web.reload(); break;
-                case 3:
-                    if (!current.url.isEmpty())
-                        Ui.toast(this, store.addBookmark(current.title, current.url) ? "Eklendi" : "Zaten ekli");
-                    break;
-                case 4: links("Yer imleri", "bookmarks"); break;
-                case 5: links("Geçmiş", "history"); break;
-                case 6: startActivity(new Intent(DownloadManager.ACTION_VIEW_DOWNLOADS)); break;
-                case 7: startActivity(new Intent(this, PasswordsActivity.class)); break;
-                case 8: fill(); break;
-                case 9: capture(); break;
-                case 10:
-                    if (web != null) Ui.ask(this, "Sayfada bul", new String[]{"Kelime"}, null, v -> web.findAllAsync(v[0]));
-                    break;
-                case 11:
-                    if (!current.url.isEmpty()) startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND)
-                            .setType("text/plain").putExtra(Intent.EXTRA_TEXT, current.url), "Paylaş"));
-                    break;
-                case 12:
-                    current.desktop = !current.desktop;
-                    if (web != null) { applySettings(current, web); web.reload(); }
-                    break;
-                case 13:
-                    if (web != null) getSystemService(PrintManager.class)
-                            .print("Forge", web.createPrintDocumentAdapter("Forge"), null);
-                    break;
-                default: settings();
-            }
+    void bookmark() {
+        if (!current.url.isEmpty())
+            Ui.toast(this, store.addBookmark(current.title, current.url) ? "Yer imine eklendi" : "Zaten ekli");
+    }
+
+    void printPage() {
+        if (current.web != null) getSystemService(PrintManager.class)
+                .print("Forge", current.web.createPrintDocumentAdapter("Forge"), null);
+    }
+
+    void share() {
+        if (!current.url.isEmpty()) startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND)
+                .setType("text/plain").putExtra(Intent.EXTRA_TEXT, current.url), "Paylaş"));
+    }
+
+    void toggleDesktop() {
+        current.desktop = !current.desktop;
+        if (current.web != null) { applySettings(current, current.web); current.web.reload(); }
+    }
+
+    void applyAll() {
+        for (Tab t : tabs) if (t.web != null) {
+            applySettings(t, t.web);
+            CookieManager.getInstance().setAcceptThirdPartyCookies(t.web, store.p.getBoolean("cookies3", false));
+        }
+        if (current.web != null) current.web.reload();
+    }
+
+    void pickAccent() {
+        new AlertDialog.Builder(this).setItems(ACCENT_NAMES, (d, x) -> {
+            store.p.edit().putInt("accent", x).apply();
+            tint();
+            refreshHome();
+            screens.settings();
         }).show();
     }
 
-    private void links(String title, String key) {
+    void pickBookmarks() {
+        startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE).setType("text/html"), BOOKMARKS);
+    }
+
+    void links(String title, String key) {
         JSONArray a = store.list(key);
         String[] names = new String[a.length()];
         for (int i = 0; i < names.length; i++) {
@@ -622,7 +624,7 @@ public class MainActivity extends Activity {
 
     // ---------- Sifre doldurma ----------
 
-    private void fill() {
+    void fill() {
         if (current.web == null || !current.url.startsWith("https://")) {
             Ui.toast(this, "Şifre yalnızca güvenli (https) sayfalara doldurulur");
             return;
@@ -652,7 +654,7 @@ public class MainActivity extends Activity {
         }).show();
     }
 
-    private void capture() {
+    void capture() {
         if (current.web == null) return;
         String url = current.url;
         current.web.evaluateJavascript("(function(){var f=document.querySelector('input[type=password]');"
@@ -677,82 +679,7 @@ public class MainActivity extends Activity {
         });
     }
 
-    // ---------- Ayarlar ----------
-
-    private void settings() {
-        String[] items = {"Arama motoru", "Arama motoru ekle", "Tema rengi", "RAM sınırı (açık sekme)",
-                store.p.getBoolean("noimages", false) ? "Veri tasarrufunu kapat" : "Veri tasarrufu (resimleri yükleme)",
-                "Yer imlerini içe aktar (Chrome HTML)", "Varsayılan tarayıcı yap", "Gezinme verilerini temizle"};
-        new AlertDialog.Builder(this).setTitle("Ayarlar").setItems(items, (d, w) -> {
-            switch (w) {
-                case 0: engines(); break;
-                case 1: addEngine(); break;
-                case 2:
-                    new AlertDialog.Builder(this).setItems(ACCENT_NAMES, (d2, x) -> {
-                        store.p.edit().putInt("accent", x).apply();
-                        tint();
-                        if (current.web == null) show();
-                    }).show();
-                    break;
-                case 3: {
-                    int[] limits = {2, 3, 5, 8, 12};
-                    String[] names = {"2 sekme (en az RAM)", "3 sekme", "5 sekme", "8 sekme", "12 sekme"};
-                    new AlertDialog.Builder(this).setItems(names, (d2, x) -> {
-                        store.p.edit().putInt("limit", limits[x]).apply();
-                        sleepOldTabs();
-                    }).show();
-                    break;
-                }
-                case 4:
-                    store.p.edit().putBoolean("noimages", !store.p.getBoolean("noimages", false)).apply();
-                    for (Tab t : tabs) if (t.web != null) applySettings(t, t.web);
-                    if (current.web != null) current.web.reload();
-                    break;
-                case 5:
-                    startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
-                            .addCategory(Intent.CATEGORY_OPENABLE).setType("text/html"), BOOKMARKS);
-                    break;
-                case 6: makeDefault(); break;
-                default:
-                    store.save("history", new JSONArray());
-                    CookieManager.getInstance().removeAllCookies(null);
-                    WebStorage.getInstance().deleteAllData();
-                    for (Tab t : tabs) if (t.web != null) t.web.clearCache(true);
-                    Ui.toast(this, "Temizlendi");
-            }
-        }).show();
-    }
-
-    private void engines() {
-        JSONArray a = store.engines();
-        String[] names = new String[a.length()];
-        int checked = 0;
-        String now = store.p.getString("engine", Store.ENGINES[0][1]);
-        for (int i = 0; i < names.length; i++) {
-            names[i] = a.optJSONObject(i).optString("t");
-            if (now.equals(a.optJSONObject(i).optString("u"))) checked = i;
-        }
-        new AlertDialog.Builder(this).setTitle("Arama motoru").setSingleChoiceItems(names, checked, (d, w) -> {
-            store.p.edit().putString("engine", a.optJSONObject(w).optString("u")).apply();
-            d.dismiss();
-        }).show();
-    }
-
-    private void addEngine() {
-        Ui.ask(this, "Arama motoru ekle", new String[]{"Ad", "Adres (arama yerine %s yaz)"}, null, v -> {
-            if (v[0].isEmpty() || !v[1].startsWith("https://") || !v[1].contains("%s")) {
-                Ui.toast(this, "Adres https:// ile başlamalı ve %s içermeli");
-                return;
-            }
-            JSONArray mine = store.list("engines");
-            mine.put(Store.item(v[0], v[1]));
-            store.save("engines", mine);
-            store.p.edit().putString("engine", v[1]).apply();
-            Ui.toast(this, "Eklendi ve seçildi");
-        });
-    }
-
-    private void makeDefault() {
+    void makeDefault() {
         if (Build.VERSION.SDK_INT >= 29) {
             RoleManager r = getSystemService(RoleManager.class);
             if (r.isRoleHeld(RoleManager.ROLE_BROWSER)) Ui.toast(this, "Zaten varsayılan");
@@ -780,6 +707,9 @@ public class MainActivity extends Activity {
         if (req == FILES && fileCallback != null) {
             fileCallback.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(res, data));
             fileCallback = null;
+        } else if (req == VOICE && res == RESULT_OK && data != null) {
+            ArrayList<String> said = data.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS);
+            if (said != null && !said.isEmpty()) go(said.get(0));
         } else if (req == BOOKMARKS && res == RESULT_OK && data != null) {
             importBookmarks(data.getData());
         }
@@ -788,6 +718,7 @@ public class MainActivity extends Activity {
     @SuppressWarnings("deprecation")
     @Override public void onBackPressed() {
         if (customCallback != null) exitFullscreen();
+        else if (panel.getVisibility() == View.VISIBLE) closePanel();
         else if (current.web != null && current.web.canGoBack()) current.web.goBack();
         else if (current.web != null) home();
         else if (tabs.size() > 1) close(current);

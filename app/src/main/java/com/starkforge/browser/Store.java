@@ -12,6 +12,8 @@ import org.json.JSONObject;
 final class Store {
     final SharedPreferences p;
 
+    static final String FEED = "https://www.trthaber.com/sondakika_articles.rss";
+
     static final String[][] ENGINES = {
             {"Google", "https://www.google.com/search?q=%s"},
             {"DuckDuckGo", "https://duckduckgo.com/?q=%s"},
@@ -41,6 +43,14 @@ final class Store {
         JSONArray mine = list("engines");
         for (int i = 0; i < mine.length(); i++) a.put(mine.opt(i));
         return a;
+    }
+
+    String engineName() {
+        JSONArray a = engines();
+        String now = p.getString("engine", ENGINES[0][1]);
+        for (int i = 0; i < a.length(); i++)
+            if (now.equals(a.optJSONObject(i).optString("u"))) return a.optJSONObject(i).optString("t");
+        return ENGINES[0][0];
     }
 
     String searchUrl(String query) {
