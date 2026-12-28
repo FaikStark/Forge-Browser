@@ -274,7 +274,10 @@ async function runSmoke(dir) {
     errors.push(...(saved ? [] : ['ekran goruntusu alinamadi']));
     await js("openPanelSide(null); openGame()"); await shot('12-oyun');
     fs.writeFileSync(path.join(dir, 'errors.txt'), errors.join('\n'));
-    app.exit(0);
+    // Arayuzde kod hatasi varsa surum yayinlanmasin
+    const bad = errors.filter((x) => /(Reference|Type|Syntax|Range)Error/.test(x));
+    if (bad.length) console.log('ARAYUZ HATASI: ' + bad.join(' | '));
+    app.exit(bad.length ? 1 : 0);
   } catch (e) { fs.writeFileSync(path.join(dir, 'errors.txt'), String(e && e.stack)); app.exit(1); }
 }
 

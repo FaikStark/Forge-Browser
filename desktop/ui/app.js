@@ -161,6 +161,7 @@ function go(input) {
 }
 function home() { sleep(current); current.url = ''; current.title = 'Yeni sekme'; closePanel(); show(); persist(); }
 
+let newsCache;
 async function loadNews(col) {
   const box = h('div', { className: 'news' }, 'Haberler yükleniyor…');
   col.classList.add('wide');
