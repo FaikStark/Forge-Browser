@@ -29,7 +29,8 @@ def find(pattern, scroll=True):
                 x1, y1, x2, y2 = map(int, re.findall(r'\d+', n.get('bounds')))
                 adb('shell', 'input', 'tap', str((x1 + x2) // 2), str((y1 + y2) // 2))
         if scroll and i > 1:
-            adb('shell', 'input', 'swipe', '540', '1500', '540', '900', '300')
+            w, h = map(int, re.findall(r'(\d+)x(\d+)', adb('shell', 'wm', 'size'))[-1])
+            adb('shell', 'input', 'swipe', str(w * 2 // 3), str(h * 7 // 10), str(w * 2 // 3), str(h * 4 // 10), '400')
         time.sleep(2)
     print('CRASH ' + adb('logcat', '-d', '-s', 'AndroidRuntime:E')[-2500:].replace('\n', '\nCRASH '))
     print('ODAK ' + ' '.join(l.strip() for l in adb('shell', 'dumpsys', 'window').splitlines() if 'mCurrentFocus' in l))
