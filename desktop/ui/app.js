@@ -2,7 +2,7 @@
 const $ = (id) => document.getElementById(id);
 const ENGINES = [['Google', 'https://www.google.com/search?q=%s'], ['DuckDuckGo', 'https://duckduckgo.com/?q=%s'], ['Bing', 'https://www.bing.com/search?q=%s'],
   ['Yandex', 'https://yandex.com.tr/search/?text=%s'], ['Brave Search', 'https://search.brave.com/search?q=%s'], ['Startpage', 'https://www.startpage.com/do/search?q=%s']];
-const ACCENTS = [['Kor turuncu', '#ff6a1a'], ['Zırh kırmızısı', '#ff2d2d'], ['Reaktör mavisi', '#22d3ee'], ['Mor', '#8b5cf6'], ['Neon yeşil', '#7cff4f']];
+const ACCENTS = [['Kor turuncu', '#ff6a1a'], ['Zırh kırmızısı', '#ff2d2d'], ['Reaktör mavisi', '#22d3ee'], ['Mor', '#8b5cf6'], ['Neon yeşil', '#7cff4f'], ['Neon pembe', '#ff2bd6'], ['Neon sarı', '#f5ff3b']];
 const ICONS = {
   back: 'M15 5l-7 7 7 7', forward: 'M9 5l7 7-7 7', reload: 'M19 12a7 7 0 1 1-2-5M19 4v5h-5', home: 'M4 11l8-7 8 7M6 10v10h12V10',
   add: 'M12 5v14M5 12h14', close: 'M6 6l12 12M18 6L6 18', search: 'M11 5a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM16 16l4 4', more: 'M12 5v.1M12 12v.1M12 19v.1',
@@ -28,6 +28,8 @@ const call = (...a) => window.forge.call(...a);
 
 let S, portable, version, nextId = 1, current;
 const tabs = [];
+let split = null;
+const inSpace = () => tabs.filter((t) => t.ws === S.space);
 const set = (key, value) => { S[key] = value; call('set', key, value); };
 const engines = () => [...ENGINES.map(([t, u]) => ({ t, u })), ...S.engines];
 const engineName = () => (engines().find((e) => e.u === S.engine) || engines()[0]).t;
@@ -54,8 +56,9 @@ function modal(title, text, fields, actions) {
 
 // ---------- Sekmeler ----------
 function newTab(url = '', incognito = false, group = '') {
-  const t = { id: nextId++, url, title: 'Yeni sekme', incognito, group, view: null, used: 0, blocked: 0, thumb: '' };
+  const t = { id: nextId++, url, title: 'Yeni sekme', incognito, group, ws: S.space, view: null, used: 0, blocked: 0, thumb: '' };
   tabs.push(t);
+  beep(660);
   select(t);
   return t;
 }
@@ -78,13 +81,17 @@ function createView(t) {
     if (!t.incognito) set('history', [{ t: t.title, u: t.url }, ...S.history.filter((x) => x.u !== t.url)].slice(0, 500));
     persist(); refreshBar();
   });
-  v.addEventListener('did-fail-load', (e) => { if (e.isMainFrame && e.errorCode !== -3) toast('Sayfa açılamadı: ' + e.errorDescription); });
+  v.addEventListener('did-fail-load', (e) => {
+    if (!e.isMainFrame || e.errorCode === -3) return;
+    toast('Sayfa açılamadı: ' + e.errorDescription);
+    if (t === current && [-106, -105, -130].includes(e.errorCode)) openGame(true);
+  });
   v.addEventListener('render-process-gone', () => { sleep(t); if (t === current) show(); });
   $('views').append(v);
 }
 function sleep(t) { t.view?.remove(); t.view = null; }
 function sleepOld() {
-  tabs.filter((t) => t.view && t !== current).sort((a, b) => b.used - a.used).slice(Math.max(0, S.limit - 1)).forEach(sleep);
+  tabs.filter((t) => t.view && t !== current && t !== split).sort((a, b) => b.used - a.used).slice(Math.max(0, S.limit - 1)).forEach(sleep);
 }
 function select(t) {
   snapshot();
@@ -93,7 +100,12 @@ function select(t) {
   closePanel(); show(); sleepOld(); persist();
 }
 function show() {
-  for (const v of $('views').children) v.classList.toggle('active', v === current.view);
+  const two = split && split !== current && current.view && split.view;
+  for (const v of $('views').children) {
+    v.classList.toggle('active', v === current.view || (two && v === split.view));
+    v.classList.toggle('left', !!two && v === current.view);
+    v.classList.toggle('right', !!two && v === split.view);
+  }
   $('home').hidden = !!current.view;
   $('findBar').hidden = true;
   if (!current.view) renderHome();
@@ -102,18 +114,21 @@ function show() {
 function close(t) {
   const i = tabs.indexOf(t);
   if (!t.incognito && t.url) set('closed', [{ t: t.title, u: t.url }, ...S.closed].slice(0, 25));
+  if (t === split) split = null;
+  beep(330);
+  const at = inSpace().indexOf(t);
   sleep(t); tabs.splice(i, 1);
-  if (!tabs.length) newTab();
-  else if (t === current) { current = null; select(tabs[Math.max(0, i - 1)]); }
-  else { renderTabs(); persist(); }
+  if (!inSpace().length) newTab();
+  else if (t === current) { current = null; select(inSpace()[Math.max(0, at - 1)]); }
+  else { show(); persist(); }
 }
 function persist() {
   const open = tabs.filter((t) => !t.incognito);
-  set('tabs', open.map((t) => ({ t: t.title, u: t.url, g: t.group, a: t === current })));
+  set('tabs', open.map((t) => ({ t: t.title, u: t.url, g: t.group, w: t.ws, a: t === current })));
 }
 let dragged;
 function renderTabs() {
-  $('tabs').replaceChildren(...tabs.map((t) => {
+  $('tabs').replaceChildren(...inSpace().map((t) => {
     const x = h('button', { title: 'Sekmeyi kapat', onclick: (e) => { e.stopPropagation(); close(t); } }, icon('close'));
     return h('div', { className: 'tab' + (t === current ? ' active' : ''), title: t.title, draggable: true,
       onclick: () => select(t), onauxclick: (e) => { if (e.button === 1) close(t); },
@@ -137,41 +152,18 @@ function go(input) {
     : !s.includes(' ') && /^[^.]+(\.[^.]+)+/.test(s) ? 'https://' + s
       : S.engine.replace('%s', encodeURIComponent(s));
   if (S.httpsOnly) url = url.replace(/^http:\/\//i, 'https://');
-  closePanel(); current.url = url; $('address').blur();
-  if (!current.view) createView(current);
-  else current.view.setAttribute('src', url);
-  show();
+  guard(url, () => {
+    closePanel(); current.url = url; $('address').blur();
+    if (!current.view) createView(current);
+    else current.view.setAttribute('src', url);
+    show();
+  });
 }
 function home() { sleep(current); current.url = ''; current.title = 'Yeni sekme'; closePanel(); show(); persist(); }
 
-// ---------- Yeni sekme sayfasi ----------
-let newsCache;
-function renderHome() {
-  const t = current;
-  const search = h('input', { placeholder: engineName() + ' ile ara ya da adres yaz' });
-  const col = h('div', { className: 'col' }, h('img', { className: 'logo', src: 'logo.png', alt: '' }),
-    h('h1', {}, t.incognito ? 'Gizli sekme' : 'Forge'),
-    t.incognito ? h('p', { className: 'center' }, 'Geçmiş ve çerezler kaydedilmez. Gizli sekmeler programı kapatınca silinir.') : null,
-    h('form', { className: 'search', onsubmit: (e) => { e.preventDefault(); go(search.value); } }, search),
-    h('div', { className: 'pills' }, S.aiButton ? button('AI Modu', () => go('https://www.google.com/search?udm=50'), '') : null,
-      button('Gizli mod', () => newTab('', true), '')));
-  if (S.shortcuts) {
-    const items = new Map(S.bookmarks.slice(0, 7).map((b) => [b.u, b.t]));
-    const count = {};
-    for (const x of S.history) { const n = hostOf(x.u); if (n) count[n] = (count[n] || 0) + 1; }
-    for (const n of Object.keys(count).sort((a, b) => count[b] - count[a])) if (items.size < 10) items.set('https://' + n, n);
-    if (!items.size) [['https://youtube.com', 'YouTube'], ['https://tr.wikipedia.org', 'Wikipedia'], ['https://github.com', 'GitHub'], ['https://starkforge.site', 'Stark Forge']].forEach(([u, n]) => items.set(u, n));
-    col.append(h('div', { className: 'shortcuts' }, ...[...items].map(([u, n]) => {
-      const name = n || hostOf(u) || '?';
-      return h('button', { type: 'button', title: u, onclick: () => go(u) }, h('b', {}, name[0].toUpperCase()), name);
-    })));
-  }
-  $('home').replaceChildren(col);
-  if (S.news && !t.incognito) loadNews(col);
-}
 async function loadNews(col) {
   const box = h('div', { className: 'news' }, 'Haberler yükleniyor…');
-  col.style.maxWidth = '980px';
+  col.classList.add('wide');
   col.append(box);
   try {
     if (!newsCache || Date.now() - newsCache.time > 600000 || newsCache.feed !== S.feed) newsCache = { feed: S.feed, time: Date.now(), list: await call('feed') };
@@ -219,6 +211,8 @@ function openSettings() {
     row('Varsayılan tarayıcı', 'Windows ayarlarında Forge Browser seç', () => call('defaultBrowser')),
     row('Otomatik doldurma ve şifreler', 'Kasayı aç, Chrome’dan aktar', openVault),
     portable ? null : row('USB Kurulum', 'Adım adım USB belleğe kur', openUsb),
+    row('Özellikler', 'Karanlık mod, hareketler, sesler, kenar çubuğu', openFeatures),
+    row('Güncellemeleri denetle', 'Sürüm ' + version, checkUpdate),
     h('h3', {}, 'Gelişmiş'),
     row('Tema rengi', ACCENTS[S.accent % ACCENTS.length][0], () => choose('Tema rengi', ACCENTS.map((a) => [a[0]]), S.accent, (i) => { set('accent', i); applyLook(); })),
     row('RAM sınırı', S.limit + ' açık sekme', () => { const l = [2, 4, 8, 16, 32]; choose('RAM sınırı', l.map((n) => [n + ' sekme', 'Fazlası uyutulur']), l.indexOf(S.limit), (i) => { set('limit', l[i]); sleepOld(); }); }),
@@ -271,13 +265,13 @@ async function openTabs() {
   const search = h('input', { placeholder: 'Sekmelerinizde arayın', oninput: () => fill() });
   const fill = () => {
     const q = search.value.toLocaleLowerCase('tr');
-    grid.replaceChildren(...[...tabs].sort((a, b) => a.group.localeCompare(b.group)).filter((t) => `${t.title} ${t.url} ${t.group}`.toLocaleLowerCase('tr').includes(q)).map((t) =>
+    grid.replaceChildren(...inSpace().sort((a, b) => a.group.localeCompare(b.group)).filter((t) => `${t.title} ${t.url} ${t.group}`.toLocaleLowerCase('tr').includes(q)).map((t) =>
       h('div', { className: 'card' + (t === current ? ' active' : ''), tabIndex: 0, onclick: () => select(t), onkeydown: (e) => { if (e.key === 'Enter') select(t); } },
         h('header', {}, h('span', {}, (t.group ? t.group + ' · ' : '') + t.title),
           h('button', { title: 'Sekmeyi kapat', onclick: (e) => { e.stopPropagation(); close(t); openTabs(); } }, icon('close'))),
         h('img', { src: t.thumb || 'logo.png', className: t.thumb ? '' : 'blank', alt: '' }))));
   };
-  openPanel(tabs.length + ' sekme', h('div', { className: 'search' }, search), grid);
+  openPanel(S.space + ' · ' + inSpace().length + ' sekme', h('div', { className: 'search' }, search), grid);
   $('panel').firstChild.style.maxWidth = '1100px';
   fill(); search.focus();
 }
@@ -377,9 +371,10 @@ const ACTIONS = {
   back: () => { if (current.view?.canGoBack()) current.view.goBack(); }, forward: () => { if (current.view?.canGoForward()) current.view.goForward(); },
   find: () => { if (current.view) { $('findBar').hidden = false; $('findText').focus(); } }, bookmark, history: () => openList('Geçmiş', 'history'),
   downloads: () => openList('İndirilenler', 'downloads'), print: () => current.view?.print(), zoomIn: () => zoom(1), zoomOut: () => zoom(-1), zoomReset: () => zoom(0),
-  nextTab: () => select(tabs[(tabs.indexOf(current) + 1) % tabs.length]),
+  nextTab: () => { const l = inSpace(); select(l[(l.indexOf(current) + 1) % l.length]); },
+  command: () => openCommand(), panic: () => panic(), shot: () => fullShot(),
   reopen: () => { const [x, ...rest] = S.closed; if (x) { set('closed', rest); newTab(x.u); } },
-  escape: () => { closeMenu(); $('modal').hidden = true; closePanel(); closeFind(); },
+  escape: () => { closeMenu(); closeCommand(); $('modal').hidden = true; closePanel(); closeFind(); },
 };
 function closeFind() { if (!$('findBar').hidden) { $('findBar').hidden = true; current.view?.stopFindInPage('clearSelection'); } }
 function closeMenu() { $('menu').hidden = true; }
@@ -394,6 +389,10 @@ function openMenu() {
     item('İndirilenler', ACTIONS.downloads, 'Ctrl+J'), item('Yer imleri', () => openList('Yer imleri', 'bookmarks')), item('Son sekmeler', () => openList('Son kapatılan sekmeler', 'closed')), item('Şifreler', openVault),
     current.view ? h('hr') : '', ...(current.view ? [item('Bu siteye şifre doldur', fillPassword), item('Bu sayfadaki şifreyi kaydet', savePassword), item('Sayfada bul', ACTIONS.find, 'Ctrl+F'),
       item('Adresi kopyala', () => { call('copy', current.url); toast('Kopyalandı'); })] : []), h('hr'),
+    item('Komut çubuğu', openCommand, 'Ctrl+K'), item('GX Kontrol', openGx), item('Eklentiler', openExtensions), item('YouTube bildirimleri', openChannels),
+    current.view ? h('hr') : '', ...(current.view ? [item('Okuma modu', reader), item('Sayfayı Türkçeye çevir', translate), item('Videoyu küçük pencerede aç', pip),
+      item('Tam sayfa ekran görüntüsü', fullShot, 'Ctrl+Shift+S'), item(split ? 'Bölünmüş ekranı kapat' : 'Yan yana aç', toggleSplit), item('Bu sitede karanlık mod aç/kapat', darkSite)] : []),
+    item('Mini oyun', () => openGame()), item('Panik düğmesi', panic, 'Ctrl+Shift+X'), h('hr'),
     item('Ayarlar', openSettings), portable ? '' : item('USB Kurulum', openUsb), item('Yeni sekmeyi özelleştir', openCustomize),
     item('Yardım', () => go('https://github.com/FaikStark/Forge-Browser/issues')));
   $('menu').hidden = false;
@@ -422,13 +421,19 @@ function openMenu() {
     if (type === 'open') newTab(data);
     else if (type === 'toast') toast(data);
     else if (type === 'shortcut') ACTIONS[data]?.();
+    else if (type === 'gesture') gesture(data);
+    else if (type === 'ramover') ramOver();
     else if (type === 'usb') { const bar = $('usbBar'); if (bar) bar.value = data; }
     else if (type === 'blocked') { S.total++; const t = tabs.find((x) => x.view && x.ready && x.view.getWebContentsId() === data); if (t) t.blocked++; }
   });
   applyLook();
+  await initExtras();
   const saved = S.tabs;
   if (saved.length) {
-    for (const s of saved) tabs.push({ id: nextId++, url: s.u, title: s.t, group: s.g || '', incognito: false, view: null, used: 0, blocked: 0, thumb: '' });
-    select(tabs[Math.max(0, saved.findIndex((s) => s.a))]);
+    for (const s of saved) tabs.push({ id: nextId++, url: s.u, title: s.t, group: s.g || '', ws: s.w || 'Genel', incognito: false, view: null, used: 0, blocked: 0, thumb: '' });
+    const active = tabs[Math.max(0, saved.findIndex((s) => s.a))];
+    S.space = active.ws;
+    renderSide();
+    select(active);
   } else newTab();
 })();

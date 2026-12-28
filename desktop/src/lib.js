@@ -106,4 +106,53 @@ function parseFeed(xml) {
   }).filter((n) => n.title && /^https?:\/\//.test(n.link));
 }
 
-module.exports = { blocked, parseCsv, csvToLogins, loginsToCsv, seal, open, derive, copyApp, parseFeed };
+// Eklenti eslesmesi: "*", "youtube.com", "*.site.com/yol*", "https://site.com/*"
+function matches(pattern, url) {
+  let u;
+  try { u = new URL(url); } catch { return false; }
+  if (!/^https?:$/.test(u.protocol)) return false;
+  let p = String(pattern || '').trim().toLowerCase();
+  if (!p) return false;
+  if (p === '*' || p === '<all_urls>') return true;
+  const scheme = p.match(/^(\*|https?):\/\//);
+  if (scheme) { if (scheme[1] !== '*' && scheme[1] + ':' !== u.protocol) return false; p = p.slice(scheme[0].length); }
+  const slash = p.indexOf('/');
+  const hp = slash < 0 ? p : p.slice(0, slash), pp = slash < 0 ? '*' : p.slice(slash);
+  const glob = (g) => new RegExp('^' + g.split('*').map((x) => x.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*') + '$', 'i');
+  const host = u.hostname.toLowerCase();
+  const okHost = hp === '*' || (hp.startsWith('*.') ? host === hp.slice(2) || host.endsWith(hp.slice(1)) : host.replace(/^www\./, '') === hp.replace(/^www\./, ''));
+  return okHost && glob(pp).test(u.pathname + u.search);
+}
+
+// Sahte site sezgisi: kara liste degil, adresin kendisine bakar.
+const BRANDS = 'google youtube paypal instagram facebook whatsapp github microsoft apple netflix steamcommunity discord twitter trendyol hepsiburada sahibinden ziraatbank garantibbva isbank akbank roblox'.split(' ');
+function oneEdit(a, b) {
+  if (a === b || Math.abs(a.length - b.length) > 1) return false;
+  let i = 0;
+  while (i < a.length && a[i] === b[i]) i++;
+  if (a.length === b.length) return a.slice(i + 1) === b.slice(i + 1) || (a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2));
+  return a.length > b.length ? a.slice(i + 1) === b.slice(i) : a.slice(i) === b.slice(i + 1);
+}
+function suspicious(url) {
+  let u;
+  try { u = new URL(url); } catch { return ''; }
+  if (!/^https?:$/.test(u.protocol)) return '';
+  if (u.username) return 'Adresin içinde kullanıcı adı var; gerçek site "@" işaretinden sonraki yer.';
+  const host = u.hostname.toLowerCase().replace(/\.$/, '');
+  if (host.split('.').some((l) => l.startsWith('xn--'))) return 'Adres, başka harflere benzeyen özel karakterler içeriyor.';
+  if (/^[\d.]+$/.test(host) || !host.includes('.')) return '';
+  const parts = host.split('.');
+  const short = parts.length > 2 && ['com', 'net', 'org', 'gov', 'edu', 'co'].includes(parts[parts.length - 2]);
+  const name = parts[parts.length - (short ? 3 : 2)];
+  if (BRANDS.includes(name)) return '';
+  const plain = name.replace(/0/g, 'o').replace(/1/g, 'l').replace(/rn/g, 'm').replace(/vv/g, 'w');
+  for (const b of BRANDS) {
+    if (plain === b || (b.length >= 6 && oneEdit(name, b))) return `"${name}" adı "${b}" adına çok benziyor.`;
+    if (name.includes('-') && name.split('-').includes(b) && /(login|giris|secure|guvenli|verify|dogrula|hediye|free|bonus)/.test(name)) return `Adres "${b}" markasını giriş/hediye sözcükleriyle birlikte kullanıyor.`;
+  }
+  return '';
+}
+
+const newer = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
+
+module.exports = { matches, suspicious, newer, blocked, parseCsv, csvToLogins, loginsToCsv, seal, open, derive, copyApp, parseFeed };

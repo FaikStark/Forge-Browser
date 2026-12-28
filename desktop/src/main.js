@@ -16,7 +16,8 @@ let win, state, vault = null;
 const DEFAULTS = {
   engine: 'https://www.google.com/search?q=%s', engines: [], bookmarks: [], history: [], closed: [], tabs: [], downloads: [],
   adblock: true, allowed: [], cookies3: false, httpsOnly: false, shortcuts: true, news: true, aiButton: true,
-  noimages: false, bottomBar: false, accent: 0, limit: 8, total: 0, feed: 'https://www.trthaber.com/sondakika_articles.rss',
+  noimages: false, bottomBar: false, accent: 0, tiles: [], wallpaper: 0, dim: 30, exts: [], dev: false, sidebar: true, panels: null,
+  spaces: ['Genel', 'Okul', 'Oyun', 'İş'], space: 'Genel', ramLimit: 0, cpuRate: 1, netKbps: 0, dark: false, darkOff: [], gestures: true, sounds: false, phish: true, channels: [], limit: 8, total: 0, feed: 'https://www.trthaber.com/sondakika_articles.rss',
 };
 const file = (n) => path.join(app.getPath('userData'), n);
 function load() {
@@ -35,10 +36,15 @@ const send = (type, data) => { if (win && !win.isDestroyed()) win.webContents.se
 const host = (u) => { try { return new URL(u.includes('://') ? u : 'https://' + u).hostname.replace(/^www\./, ''); } catch { return ''; } };
 const isWeb = (u) => /^https?:\/\//i.test(u);
 
+const X = require('./extras')({ getState: () => state, save, send, getWin: () => win, file, portable, lockVault: () => { vault = null; } });
+// WhatsApp gibi siteler "Electron" gorunen tarayiciyi reddediyor.
+app.userAgentFallback = app.userAgentFallback.replace(/\s(?:Electron|forge-browser|ForgeBrowser|Forge ?Browser)\/\S+/gi, '');
+
 const sessions = new WeakSet();
 function prepare(ses) {
   if (sessions.has(ses)) return;
   sessions.add(ses);
+  X.limitNet(ses);
   ses.webRequest.onBeforeRequest((d, cb) => {
     if (d.resourceType === 'mainFrame') return cb({});
     if (state.noimages && d.resourceType === 'image') return cb({ cancel: true });
@@ -97,6 +103,9 @@ function shortcut(e, input) {
   else if (input.alt && k === 'arrowleft') action = 'back';
   else if (input.alt && k === 'arrowright') action = 'forward';
   else if (k === 'f5') action = 'reload';
+  if (input.control && !input.shift && k === 'k') action = 'command';
+  else if (input.control && input.shift && k === 'x') action = 'panic';
+  else if (input.control && input.shift && k === 's') action = 'shot';
   else if (k === 'escape') action = 'escape';
   if (action) { if (action !== 'escape') e.preventDefault(); send('shortcut', action); }
 }
@@ -110,6 +119,7 @@ app.on('web-contents-created', (_e, wc) => {
   wc.on('before-input-event', shortcut);
   if (wc.getType() !== 'webview') return;
   prepare(wc.session);
+  X.watch(wc);
   wc.setWindowOpenHandler(({ url }) => { if (isWeb(url)) send('open', url); return { action: 'deny' }; });
   const guard = (ev, url) => {
     if (isWeb(url)) {
@@ -139,6 +149,7 @@ function putLogin(l) {
 const need = () => { if (!vault) throw new Error('Kasa kilitli'); };
 
 const api = {
+  ...X.api,
   init: () => ({ state, portable, version: app.getVersion() }),
   set: (key, value) => { if (Object.hasOwn(DEFAULTS, key) && key !== 'total') { state[key] = value; save(); } },
   clearData: async () => {
@@ -249,6 +260,19 @@ async function runSmoke(dir) {
     await js("openUsb()"); await shot('4-usb');
     await js("closePanel(); go('https://example.com')"); await wait(3000); await shot('5-sayfa');
     await js('openTabs()'); await shot('6-sekmeler');
+    // Yeni ozellikler: gercek sayfada eklenti, bolunmus ekran, ekran goruntusu
+    await js("closePanel(); set('exts', [{ name: 'Test', match: 'example.com', js: \"document.title='EKLENTI-OK'\", css: 'body{background:#ffd9b3!important}', on: true }]); ACTIONS.reload()");
+    await wait(3000);
+    const title = await js('current.title');
+    if (title !== 'EKLENTI-OK') throw new Error('eklenti calismadi: ' + title);
+    await js("newTab('https://example.org'); splitWith(tabs[0])"); await wait(3000); await shot('7-bolunmus');
+    await js('openGx()'); await shot('8-gx');
+    await js('closePanel(); openCommand()'); await shot('9-komut');
+    await js('closeCommand(); openExtensions()'); await shot('10-eklentiler');
+    await js("closePanel(); split=null; openPanelSide(S.panels ? S.panels[0] : PANELS[0])"); await wait(2000); await shot('11-kenar');
+    const saved = await js('call("screenshot", current.view.getWebContentsId())');
+    errors.push(...(saved ? [] : ['ekran goruntusu alinamadi']));
+    await js("openPanelSide(null); openGame()"); await shot('12-oyun');
     fs.writeFileSync(path.join(dir, 'errors.txt'), errors.join('\n'));
     app.exit(0);
   } catch (e) { fs.writeFileSync(path.join(dir, 'errors.txt'), String(e && e.stack)); app.exit(1); }

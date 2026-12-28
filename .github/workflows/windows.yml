@@ -38,3 +38,4 @@ jobs:
           gh release view windows >/dev/null 2>&1 || gh release create windows --target "$GITHUB_SHA" --title "Forge Browser Windows" --latest=false \
             --notes "ForgeBrowser-Kurulum.exe dosyasını indirip çalıştır. İmzasız olduğu için Windows uyarırsa: Ek bilgi > Yine de çalıştır. USB için: Menü > USB Kurulum."
           gh release upload windows dist/ForgeBrowser-Kurulum.exe --clobber
+          gh release edit windows --title "Forge Browser Windows $(node -p "require('./package.json').version")"

@@ -20,7 +20,16 @@ Windows uyarısı çıkarsa: **Ek bilgi > Yine de çalıştır** (kurulum dosyas
 - 6 hazır arama motoru + kendi motorunu ekleme
 - Şifrelenmiş kasa, Chrome/Edge/Brave/Firefox CSV içe aktarma, güçlü şifre üretme
 - Yer imleri, geçmiş, indirme, sayfada bul, masaüstü sitesi, PDF kaydetme
-- 5 tema rengi
+- 7 tema rengi
+
+## Windows 1.1.0 yenilikleri
+- Yeni sekme: saat, arama, düzenlenebilir kısayollar, hazır ya da kendi arka plan resmin
+- **Eklentiler + Geliştirici modu:** JavaScript/CSS ile kendi eklentini yaz, dosya olarak paylaş (Menü > Eklentiler)
+- GX Kontrol: bellek sınırı, işlemci frenleyici, internet hızı sınırı
+- Kenar çubuğu (WhatsApp, Telegram, Discord, YouTube Music, Instagram) ve çalışma alanları
+- Bölünmüş ekran, komut çubuğu (Ctrl+K), fare hareketleri, panik düğmesi (Ctrl+Shift+X)
+- Karanlık mod, okuma modu, çeviri, küçük video penceresi, tam sayfa ekran görüntüsü
+- Sahte site uyarısı, YouTube bildirimleri, mini oyun, güncelleme denetimi
 
 ## Windows (masaüstü + USB)
 Kod `desktop/` klasöründe. Actions > Windows çalışmasından `ForgeBrowser-Windows` indirilir ve kurulur.

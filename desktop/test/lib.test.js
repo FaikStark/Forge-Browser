@@ -30,3 +30,15 @@ test('usb kopyalama veriyi tasimaz', async () => {
   assert(fs.existsSync(path.join(b, 'portable.flag'))); assert(!fs.existsSync(path.join(b, 'data')));
   await assert.rejects(L.copyApp(a, path.join(a, 'ic')));
 });
+test('eklenti eslesmesi', () => {
+  assert(L.matches('youtube.com', 'https://www.youtube.com/watch?v=1'));
+  assert(L.matches('*.site.com/*', 'https://a.site.com/x')); assert(L.matches('*', 'http://a.com'));
+  assert(L.matches('https://a.com/yol*', 'https://a.com/yol/1'));
+  assert(!L.matches('youtube.com', 'https://youtube.com.kotu.net/')); assert(!L.matches('*.site.com', 'https://evilsite.com'));
+  assert(!L.matches('*', 'file:///etc/passwd'));
+});
+test('sahte site sezgisi', () => {
+  for (const u of ['https://paypa1.com', 'https://g00gle.com/x', 'https://instagrarn.com', 'https://paypal-login.net', 'https://google.com@kotu.net', 'https://xn--pypal-4ve.com']) assert(L.suspicious(u), u);
+  for (const u of ['https://google.com', 'https://www.google.com.tr', 'https://github.com/a', 'https://example.org', 'http://192.168.1.1', 'https://trthaber.com']) assert.strictEqual(L.suspicious(u), '', u);
+  assert(L.newer('1.2.0', '1.1.9')); assert(!L.newer('1.1.0', '1.1.0'));
+});
