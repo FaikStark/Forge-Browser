@@ -1,11 +1,11 @@
 package com.starkforge.browser;
 
 import android.graphics.drawable.GradientDrawable;
-import android.net.Uri;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
-import android.widget.HorizontalScrollView;
+import android.widget.GridLayout;
+import android.widget.TextClock;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -14,10 +14,6 @@ import android.widget.TextView;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
 
 /** Yeni sekme sayfasi: arama kutusu, hizli dugmeler, kisayollar, haberler. */
 final class NewTabPage {
@@ -25,17 +21,27 @@ final class NewTabPage {
         ScrollView scroll = new ScrollView(a);
         LinearLayout box = column(a);
         box.setPadding(dp(a, 14), dp(a, 20), dp(a, 14), dp(a, 24));
-        ImageView logo = new ImageView(a);
-        logo.setImageResource(R.drawable.logo);
-        box.addView(logo, center(dp(a, 84), dp(a, 84)));
-        box.addView(text(a, incognito ? "Gizli sekme" : "Forge", 34, Ui.TEXT, Gravity.CENTER));
         if (incognito) {
+            box.addView(text(a, "Gizli sekme", 34, Ui.TEXT, Gravity.CENTER));
             box.addView(text(a, "Bu sekme geçmişe yazılmaz. Çerezler diğer sekmelerle ortaktır.", 13, Ui.DIM, Gravity.CENTER));
+        } else {
+            TextClock clock = new TextClock(a);
+            clock.setFormat24Hour("HH:mm");
+            clock.setFormat12Hour("HH:mm");
+            clock.setTextSize(68);
+            clock.setTextColor(Ui.TEXT);
+            clock.setTypeface(android.graphics.Typeface.create("sans-serif-thin", android.graphics.Typeface.NORMAL));
+            clock.setGravity(Gravity.CENTER);
+            box.addView(clock);
+            int hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
+            String hello = hour < 6 ? "İyi geceler" : hour < 12 ? "Günaydın" : hour < 18 ? "İyi günler" : "İyi akşamlar";
+            String date = new java.text.SimpleDateFormat("d MMMM EEEE", new java.util.Locale("tr", "TR")).format(new java.util.Date());
+            box.addView(text(a, hello + " · " + date, 14, 0xFFD8D8E0, Gravity.CENTER));
         }
 
         LinearLayout search = new LinearLayout(a);
         search.setGravity(Gravity.CENTER_VERTICAL);
-        search.setBackground(Ui.round(a, Ui.FIELD, 28));
+        search.setBackground(glass(a, 28));
         search.setPadding(dp(a, 20), 0, dp(a, 8), 0);
         TextView hint = text(a, a.store.engineName() + " ile ara ya da adres yaz", 16, Ui.DIM, Gravity.START);
         hint.setSingleLine(true);
@@ -53,59 +59,74 @@ final class NewTabPage {
             pills.addView(pill(a, "AI Modu", v -> a.go("https://www.google.com/search?udm=50")), weighted(a));
         }
         pills.addView(pill(a, "Gizli mod", v -> a.newTab("", true)), weighted(a));
+        pills.addView(pill(a, "Arka plan", v -> a.extras.walls()), weighted(a));
         box.addView(pills);
 
         if (a.store.p.getBoolean("shortcuts", true)) box.addView(shortcuts(a));
         if (!incognito && a.store.p.getBoolean("news", true)) news(a, box);
         scroll.addView(box);
+        scroll.setFillViewport(true);
+        scroll.setBackground(incognito ? null : a.extras.wallpaper());
         return scroll;
     }
 
-    /** Yer imleri ve en cok gidilen siteler. */
+    /** Duzenlenebilir kisayollar: dokun ac, basili tut kaldir. */
     private static View shortcuts(MainActivity a) {
-        Map<String, String> items = new LinkedHashMap<>();
-        JSONArray marks = a.store.list("bookmarks");
-        for (int i = 0; i < marks.length() && items.size() < 6; i++) {
-            JSONObject m = marks.optJSONObject(i);
-            items.put(m.optString("u"), m.optString("t"));
+        JSONArray saved = a.store.list("tiles");
+        if (saved.length() == 0) {
+            saved.put(Store.item("YouTube", "https://m.youtube.com"));
+            saved.put(Store.item("Wikipedia", "https://tr.wikipedia.org"));
+            saved.put(Store.item("GitHub", "https://github.com"));
+            saved.put(Store.item("Stark Forge", "https://starkforge.site"));
         }
-        Map<String, Integer> visits = new LinkedHashMap<>();
-        JSONArray history = a.store.list("history");
-        for (int i = 0; i < history.length(); i++) {
-            String h = Vault.host(history.optJSONObject(i).optString("u"));
-            if (!h.isEmpty()) visits.put(h, visits.containsKey(h) ? visits.get(h) + 1 : 1);
-        }
-        List<String> hosts = new ArrayList<>(visits.keySet());
-        hosts.sort((x, y) -> visits.get(y) - visits.get(x));
-        for (int i = 0; i < hosts.size() && items.size() < 10; i++) items.put("https://" + hosts.get(i), hosts.get(i));
-        if (items.isEmpty()) {
-            items.put("https://m.youtube.com", "YouTube");
-            items.put("https://tr.wikipedia.org", "Wikipedia");
-            items.put("https://github.com", "GitHub");
-            items.put("https://starkforge.site", "Stark Forge");
-        }
-        HorizontalScrollView side = new HorizontalScrollView(a);
-        side.setHorizontalScrollBarEnabled(false);
-        side.setBackground(Ui.round(a, Ui.PANEL, 24));
-        LinearLayout row = new LinearLayout(a);
-        row.setPadding(dp(a, 6), dp(a, 14), dp(a, 6), dp(a, 10));
-        for (Map.Entry<String, String> e : items.entrySet()) {
-            String name = e.getValue().isEmpty() ? Uri.parse(e.getKey()).getHost() : e.getValue();
-            if (name == null || name.isEmpty()) name = "?";
+        JSONArray tiles = saved;
+        GridLayout grid = new GridLayout(a);
+        grid.setColumnCount(4);
+        grid.setPadding(0, dp(a, 6), 0, 0);
+        int width = (a.getResources().getDisplayMetrics().widthPixels - dp(a, 28)) / 4 - dp(a, 8);
+        for (int i = 0; i <= tiles.length(); i++) {
+            JSONObject o = i < tiles.length() ? tiles.optJSONObject(i) : null;
+            final int index = i;
+            String name = o == null ? "Ekle" : o.optString("t");
             LinearLayout tile = column(a);
-            TextView letter = text(a, name.substring(0, 1).toUpperCase(), 20, a.accent(), Gravity.CENTER);
-            letter.setBackground(Ui.round(a, Ui.FIELD, 26));
-            tile.addView(letter, center(dp(a, 52), dp(a, 52)));
-            TextView label = text(a, name, 12, Ui.DIM, Gravity.CENTER);
+            tile.setBackground(glass(a, 18));
+            tile.setPadding(dp(a, 4), dp(a, 10), dp(a, 4), dp(a, 8));
+            TextView letter = text(a, o == null || name.isEmpty() ? "+" : name.substring(0, 1).toUpperCase(new java.util.Locale("tr")), 20, 0xFF000000, Gravity.CENTER);
+            letter.setBackground(Ui.round(a, a.accent(), 14));
+            tile.addView(letter, center(dp(a, 44), dp(a, 44)));
+            TextView label = text(a, name, 12, Ui.TEXT, Gravity.CENTER);
             label.setSingleLine(true);
             label.setEllipsize(TextUtils.TruncateAt.END);
-            label.setPadding(dp(a, 4), dp(a, 6), dp(a, 4), 0);
+            label.setPadding(0, dp(a, 6), 0, 0);
             tile.addView(label);
-            tile.setOnClickListener(v -> a.go(e.getKey()));
-            row.addView(tile, dp(a, 76), -2);
+            if (o == null) {
+                tile.setOnClickListener(v -> Ui.ask(a, "Kısayol ekle", new String[]{"Ad", "Adres"}, null, x -> {
+                    if (x[1].isEmpty()) return;
+                    String url = x[1].startsWith("http") ? x[1] : "https://" + x[1];
+                    tiles.put(Store.item(x[0].isEmpty() ? Vault.host(url) : x[0], url));
+                    a.store.save("tiles", tiles);
+                    a.refreshHome();
+                }));
+            } else {
+                tile.setOnClickListener(v -> a.go(o.optString("u")));
+                tile.setOnLongClickListener(v -> {
+                    new android.app.AlertDialog.Builder(a).setTitle(name + " kaldırılsın mı?").setNegativeButton("Vazgeç", null)
+                            .setPositiveButton("Kaldır", (d, w) -> { tiles.remove(index); a.store.save("tiles", tiles); a.refreshHome(); }).show();
+                    return true;
+                });
+            }
+            GridLayout.LayoutParams p = new GridLayout.LayoutParams();
+            p.width = width;
+            p.setMargins(dp(a, 4), dp(a, 4), dp(a, 4), dp(a, 4));
+            grid.addView(tile, p);
         }
-        side.addView(row);
-        return side;
+        return grid;
+    }
+
+    private static GradientDrawable glass(MainActivity a, int radius) {
+        GradientDrawable g = Ui.round(a, 0x22FFFFFF, radius);
+        g.setStroke(dp(a, 1), 0x2EFFFFFF);
+        return g;
     }
 
     private static void news(MainActivity a, LinearLayout box) {
@@ -165,9 +186,7 @@ final class NewTabPage {
 
     private static TextView pill(MainActivity a, String s, View.OnClickListener l) {
         TextView t = text(a, s, 15, Ui.TEXT, Gravity.CENTER);
-        GradientDrawable g = Ui.round(a, Ui.PANEL, 23);
-        g.setStroke(dp(a, 1), 0xFF2A2A33);
-        t.setBackground(g);
+        t.setBackground(glass(a, 23));
         t.setOnClickListener(l);
         return t;
     }

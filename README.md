@@ -8,7 +8,7 @@ Android ve Windows için tarayıcı.
 | Platform | Bağlantı |
 |---|---|
 | **Windows** 10/11 (64 bit) | **[ForgeBrowser-Kurulum.exe indir](https://github.com/FaikStark/Forge-Browser/releases/download/windows/ForgeBrowser-Kurulum.exe)** |
-| **Android** 8+ | [APK indir](https://github.com/FaikStark/forge-browser/releases/latest/download/ForgeBrowser.apk) (imzalı sürüm yayınlanınca çalışır) |
+| **Android** 8+ | **[ForgeBrowser.apk indir](https://github.com/FaikStark/Forge-Browser/releases/download/android/ForgeBrowser.apk)** |
 
 Tüm sürümler: [Releases](https://github.com/FaikStark/Forge-Browser/releases)
 
@@ -21,6 +21,14 @@ Windows uyarısı çıkarsa: **Ek bilgi > Yine de çalıştır** (kurulum dosyas
 - Şifrelenmiş kasa, Chrome/Edge/Brave/Firefox CSV içe aktarma, güçlü şifre üretme
 - Yer imleri, geçmiş, indirme, sayfada bul, masaüstü sitesi, PDF kaydetme
 - 7 tema rengi
+
+## Android 1.1 yenilikleri
+- Yeni sekme: saat, arka plan resmi, düzenlenebilir kısayollar
+- Eklentiler + Geliştirici modu (bilgisayarla aynı dosya biçimi)
+- Çalışma alanları, bölünmüş ekran, komut çubuğu, panik düğmesi
+- Karanlık mod, okuma modu, çeviri, küçük video penceresi, tam sayfa ekran görüntüsü
+- Parmak izi / PIN ile uygulama kilidi, sahte site uyarısı
+- YouTube bildirimleri, telefon ↔ PC bağlantı gönderme, mini oyun
 
 ## Windows 1.1.0 yenilikleri
 - Yeni sekme: saat, arama, düzenlenebilir kısayollar, hazır ya da kendi arka plan resmin

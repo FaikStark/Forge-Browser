@@ -307,6 +307,28 @@ async function checkUpdate() {
   } catch (e) { toast('Güncelleme denetlenemedi'); }
 }
 
+// ---------- Telefona gonder ----------
+function openDevices() {
+  const pair = async (fn) => { try { S.pair = await fn(); openDevices(); } catch (e) { toast(errorText(e)); } };
+  if (!S.pair) {
+    return openPanel('Cihaza gönder', h('p', {}, 'Telefon ve bilgisayardaki Forge aynı eşleştirme kodunu kullanır. Kodu bir cihazda oluştur, diğerine yaz.'),
+      h('div', { className: 'actions' }, button('Diğer cihazın kodunu yaz', () => modal('Eşleştirme kodu', '', [{ hint: '12 karakter' }], [['Tamam', ([v]) => pair(() => call('pairSet', v))]])),
+        button('Yeni kod oluştur', () => pair(() => call('pairNew')), 'btn primary')));
+  }
+  const inbox = h('div', {});
+  const send = async () => { try { await call('linkSend', current.url, current.title); toast('Gönderildi'); } catch (e) { toast(errorText(e)); } };
+  const receive = async () => {
+    try {
+      const list = await call('linkReceive');
+      inbox.replaceChildren(...(list.length ? list.map((x) => row(x.t, x.u, () => newTab(x.u))) : [h('p', {}, 'Gelen bağlantı yok')]));
+    } catch (e) { toast('Alınamadı (internet?)'); }
+  };
+  openPanel('Cihaza gönder', h('h1', {}, S.pair.replace(/(.{4})(?!$)/g, '$1 ')),
+    h('div', { className: 'actions' }, button('Açık sayfayı gönder', send, 'btn primary'), button('Gelenleri getir', receive),
+      button('Eşleştirmeyi kaldır', () => pair(() => call('pairSet', '')))),
+    h('p', {}, 'Bağlantılar şifrelenip ntfy.sh sunucusundan geçer ve orada birkaç saat bekler. Kodu başkasıyla paylaşma.'), inbox);
+}
+
 // ---------- Mini oyun ----------
 function openGame(offline) {
   const c = h('canvas', { width: 700, height: 240, tabIndex: 0, className: 'game' });

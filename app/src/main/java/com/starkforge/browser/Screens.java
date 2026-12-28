@@ -40,7 +40,7 @@ final class Screens {
 
     private int dp(float v) { return Ui.dp(a, v); }
 
-    private TextView text(String s, int size, int color) {
+    TextView text(String s, int size, int color) {
         TextView t = new TextView(a);
         t.setText(s);
         t.setTextSize(size);
@@ -48,7 +48,7 @@ final class Screens {
         return t;
     }
 
-    private LinearLayout column() {
+    LinearLayout column() {
         LinearLayout l = new LinearLayout(a);
         l.setOrientation(LinearLayout.VERTICAL);
         return l;
@@ -93,8 +93,22 @@ final class Screens {
             item(box, pop, "Bu sayfadaki şifreyi kaydet", a::capture);
             item(box, pop, "Sayfada bul", () -> Ui.ask(a, "Sayfada bul", new String[]{"Kelime"}, null, v -> web.findAllAsync(v[0])));
             item(box, pop, "Paylaş", a::share);
+            item(box, pop, "Okuma modu", a.extras::reader);
+            item(box, pop, "Sayfayı Türkçeye çevir", a.extras::translate);
+            item(box, pop, "Videoyu küçük pencerede aç", a.extras::pip);
+            item(box, pop, "Tam sayfa ekran görüntüsü", a.extras::screenshot);
+            item(box, pop, a.split == null ? "Yan yana aç" : "Bölünmüş ekranı kapat", a.extras::split);
+            item(box, pop, "Bu sitede karanlık mod aç/kapat", a.extras::darkSite);
             item(box, pop, a.current.desktop ? "Mobil site" : "Masaüstü sitesi", a::toggleDesktop);
         }
+        line(box);
+        item(box, pop, "Komut çubuğu", a.extras::command);
+        item(box, pop, "Eklentiler", a.extras::extensions);
+        item(box, pop, "GX Kontrol", a.extras::gx);
+        item(box, pop, "Cihaza gönder (PC)", a.extras::devices);
+        item(box, pop, "YouTube bildirimleri", a.extras::channels);
+        item(box, pop, "Mini oyun", () -> a.extras.game(false));
+        item(box, pop, "Panik düğmesi", a.extras::panic);
         line(box);
         item(box, pop, "Ayarlar", this::settings);
         item(box, pop, "Yeni sekmeyi özelleştir", this::customize);
@@ -146,11 +160,33 @@ final class Screens {
         add.setBackground(Ui.round(a, a.accent(), 14));
         add.setColorFilter(0xFF000000);
         head.addView(add, dp(44), dp(44));
-        TextView count = text(a.tabs.size() + " sekme", 17, Ui.TEXT);
+        TextView count = text(a.space + " · " + a.spaceTabs().size() + " sekme", 17, Ui.TEXT);
         count.setGravity(Gravity.CENTER);
         head.addView(count, new LinearLayout.LayoutParams(0, -2, 1));
         head.addView(Ui.icon(a, R.drawable.ic_close, "Kapat", v -> a.closePanel()), dp(44), dp(44));
         page.addView(head);
+
+        android.widget.HorizontalScrollView bar = new android.widget.HorizontalScrollView(a);
+        LinearLayout spaces = new LinearLayout(a);
+        spaces.setPadding(dp(12), 0, dp(12), dp(8));
+        List<String> names = a.extras.spaceNames();
+        names.add("+");
+        for (String n : names) {
+            TextView chip = text(n, 14, n.equals(a.space) ? 0xFF000000 : Ui.TEXT);
+            chip.setBackground(Ui.round(a, n.equals(a.space) ? a.accent() : Ui.FIELD, 18));
+            chip.setPadding(dp(16), dp(8), dp(16), dp(8));
+            chip.setOnClickListener(v -> {
+                if (n.equals("+")) { a.extras.addSpace(); return; }
+                a.closePanel();
+                a.switchSpace(n);
+                tabs();
+            });
+            LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-2, -2);
+            cp.rightMargin = dp(6);
+            spaces.addView(chip, cp);
+        }
+        bar.addView(spaces);
+        page.addView(bar);
 
         EditText search = new EditText(a);
         search.setHint("Sekmelerinizde arayın");
@@ -182,7 +218,7 @@ final class Screens {
     private void fill(GridLayout grid, String query) {
         grid.removeAllViews();
         String q = query.toLowerCase(Locale.getDefault());
-        List<MainActivity.Tab> list = new ArrayList<>(a.tabs);
+        List<MainActivity.Tab> list = a.spaceTabs();
         list.sort((x, y) -> x.group.compareTo(y.group));
         int width = (a.getResources().getDisplayMetrics().widthPixels - dp(12)) / 2 - dp(12);
         for (MainActivity.Tab t : list) {
@@ -240,6 +276,8 @@ final class Screens {
         row(box, "Varsayılan tarayıcı", "Bağlantılar Forge ile açılsın", a::makeDefault);
         row(box, "Otomatik doldurma ve şifreler", "Kasayı aç, Chrome'dan aktar",
                 () -> a.startActivity(new Intent(a, PasswordsActivity.class)));
+        row(box, "Özellikler", "Karanlık mod, uygulama kilidi, sesler", a.extras::features);
+        row(box, "Güncellemeleri denetle", "Sürüm " + BuildConfig.VERSION_NAME, a.extras::update);
         section(box, "Gelişmiş");
         row(box, "Tema rengi", a.accentName(), a::pickAccent);
         row(box, "RAM sınırı", a.store.p.getInt("limit", 5) + " açık sekme", this::limit);
@@ -304,13 +342,13 @@ final class Screens {
         a.openPanel(wrap(box));
     }
 
-    private View wrap(LinearLayout box) {
+    View wrap(LinearLayout box) {
         ScrollView s = new ScrollView(a);
         s.addView(box);
         return s;
     }
 
-    private void head(LinearLayout box, String title) {
+    void head(LinearLayout box, String title) {
         LinearLayout h = new LinearLayout(a);
         h.setGravity(Gravity.CENTER_VERTICAL);
         h.addView(Ui.icon(a, R.drawable.ic_back, "Geri", v -> a.closePanel()), dp(44), dp(56));
@@ -326,7 +364,7 @@ final class Screens {
         box.addView(t);
     }
 
-    private LinearLayout row(LinearLayout box, String title, String sub, Runnable r) {
+    LinearLayout row(LinearLayout box, String title, String sub, Runnable r) {
         LinearLayout row = column();
         row.setBackground(Ui.round(a, Ui.PANEL, 12));
         row.setPadding(dp(18), dp(14), dp(18), dp(14));
@@ -342,7 +380,7 @@ final class Screens {
         return row;
     }
 
-    private void toggle(LinearLayout box, String title, String sub, String key, boolean def, Runnable apply, Runnable redraw) {
+    void toggle(LinearLayout box, String title, String sub, String key, boolean def, Runnable apply, Runnable redraw) {
         boolean on = a.store.p.getBoolean(key, def);
         row(box, title, (on ? "Açık · " : "Kapalı · ") + sub, () -> {
             a.store.p.edit().putBoolean(key, !on).apply();
@@ -351,7 +389,7 @@ final class Screens {
         });
     }
 
-    private void limit() {
+    void limit() {
         int[] limits = {2, 3, 5, 8, 12};
         String[] names = {"2 sekme (en az RAM)", "3 sekme", "5 sekme", "8 sekme", "12 sekme"};
         new AlertDialog.Builder(a).setItems(names, (d, x) -> {

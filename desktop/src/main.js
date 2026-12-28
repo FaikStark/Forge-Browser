@@ -17,7 +17,7 @@ const DEFAULTS = {
   engine: 'https://www.google.com/search?q=%s', engines: [], bookmarks: [], history: [], closed: [], tabs: [], downloads: [],
   adblock: true, allowed: [], cookies3: false, httpsOnly: false, shortcuts: true, news: true, aiButton: true,
   noimages: false, bottomBar: false, accent: 0, tiles: [], wallpaper: 0, dim: 30, exts: [], dev: false, sidebar: true, panels: null,
-  spaces: ['Genel', 'Okul', 'Oyun', 'İş'], space: 'Genel', ramLimit: 0, cpuRate: 1, netKbps: 0, dark: false, darkOff: [], gestures: true, sounds: false, phish: true, channels: [], limit: 8, total: 0, feed: 'https://www.trthaber.com/sondakika_articles.rss',
+  spaces: ['Genel', 'Okul', 'Oyun', 'İş'], space: 'Genel', ramLimit: 0, cpuRate: 1, netKbps: 0, dark: false, darkOff: [], gestures: true, sounds: false, phish: true, channels: [], pair: '', limit: 8, total: 0, feed: 'https://www.trthaber.com/sondakika_articles.rss',
 };
 const file = (n) => path.join(app.getPath('userData'), n);
 function load() {

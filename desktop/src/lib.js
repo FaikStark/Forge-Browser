@@ -155,4 +155,21 @@ function suspicious(url) {
 
 const newer = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
 
-module.exports = { matches, suspicious, newer, blocked, parseCsv, csvToLogins, loginsToCsv, seal, open, derive, copyApp, parseFeed };
+// Telefon <-> PC baglanti gonderme (Android'deki Logic.java ile ayni bicim)
+const CODE = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+const newCode = () => Array.from(crypto.randomBytes(12), (n) => CODE[n & 31]).join('');
+const cleanCode = (s) => { const c = String(s).toUpperCase().replace(/[^A-Z0-9]/g, ''); return new RegExp(`^[${CODE}]{12}$`).test(c) ? c : ''; };
+const pbkdf = (code, salt, n) => crypto.pbkdf2Sync(code, salt, 100000, n, 'sha256');
+const topic = (code) => 'fb-' + pbkdf(code, 'forge-topic', 16).toString('hex');
+function sealLink(code, text) {
+  const iv = crypto.randomBytes(12), c = crypto.createCipheriv('aes-256-gcm', pbkdf(code, 'forge-key', 32), iv);
+  const data = Buffer.concat([c.update(text, 'utf8'), c.final()]);
+  return Buffer.concat([iv, data, c.getAuthTag()]).toString('base64url');
+}
+function openLink(code, sealed) {
+  const all = Buffer.from(sealed, 'base64url'), d = crypto.createDecipheriv('aes-256-gcm', pbkdf(code, 'forge-key', 32), all.subarray(0, 12));
+  d.setAuthTag(all.subarray(-16));
+  return Buffer.concat([d.update(all.subarray(12, -16)), d.final()]).toString('utf8');
+}
+
+module.exports = { newCode, cleanCode, topic, sealLink, openLink, matches, suspicious, newer, blocked, parseCsv, csvToLogins, loginsToCsv, seal, open, derive, copyApp, parseFeed };

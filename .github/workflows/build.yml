@@ -2,6 +2,7 @@ name: APK
 on:
   push:
     branches: [main]
+    paths: ['app/**', 'e2e/**', 'tools/**', '*.gradle', '.github/workflows/build.yml']
   workflow_dispatch:
 permissions:
   contents: write
@@ -14,6 +15,11 @@ jobs:
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.10.2' }
+      - run: node tools/interop.js
+      # Imza anahtari gizli degisken olarak eklenmemisse test anahtari onbellekte tutulur,
+      # boylece surumler birbirinin uzerine kurulabilir. Depoya anahtar konmaz.
+      - uses: actions/cache@v4
+        with: { path: ~/.android/debug.keystore, key: forge-debug-key }
       - name: Derle
         env:
           KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
@@ -21,17 +27,51 @@ jobs:
         run: |
           if [ -n "$KEYSTORE_B64" ]; then
             echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/forge.jks"
-            KEYSTORE_FILE="$RUNNER_TEMP/forge.jks" gradle assembleRelease
+            KEYSTORE_FILE="$RUNNER_TEMP/forge.jks" gradle assembleRelease assembleDebug
             cp app/build/outputs/apk/release/app-release.apk ForgeBrowser.apk
-            echo "SIGNED=1" >> "$GITHUB_ENV"
           else
+            if [ ! -f ~/.android/debug.keystore ]; then
+              mkdir -p ~/.android
+              keytool -genkeypair -keystore ~/.android/debug.keystore -storepass android -keypass android \
+                -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug"
+            fi
             gradle assembleDebug
-            cp app/build/outputs/apk/debug/app-debug.apk ForgeBrowser-test.apk
+            cp app/build/outputs/apk/debug/app-debug.apk ForgeBrowser.apk
           fi
+          cp app/build/outputs/apk/debug/app-debug.apk ForgeBrowser-test.apk
       - uses: actions/upload-artifact@v4
         with: { name: ForgeBrowser, path: ForgeBrowser*.apk }
+  emulator:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: ForgeBrowser }
+      - name: KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        env:
+          APK: ForgeBrowser-test.apk
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          script: bash e2e/run.sh
+  release:
+    needs: [build, emulator]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: ForgeBrowser }
       - name: Herkese açık sürüm yayınla
-        if: env.SIGNED == '1'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "v1.0.$GITHUB_RUN_NUMBER" ForgeBrowser.apk --title "Forge Browser 1.0.$GITHUB_RUN_NUMBER" --notes "Android APK" --latest
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release view android >/dev/null 2>&1 || gh release create android --target "$GITHUB_SHA" --title "Forge Browser Android" --latest=false \
+            --notes "ForgeBrowser.apk dosyasını indirip kur."
+          gh release upload android ForgeBrowser.apk --clobber
+          gh release edit android --title "Forge Browser Android 1.1.$GITHUB_RUN_NUMBER"

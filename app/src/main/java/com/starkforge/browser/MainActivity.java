@@ -56,14 +56,14 @@ import java.util.regex.Pattern;
 
 public class MainActivity extends Activity {
     private static final int FILES = 1, BOOKMARKS = 2, VOICE = 3;
-    private static final int[] ACCENTS = {0xFFFF6A1A, 0xFFFF2D2D, 0xFF22D3EE, 0xFF8B5CF6, 0xFF7CFF4F};
-    private static final String[] ACCENT_NAMES = {"Kor turuncu", "Zırh kırmızısı", "Reaktör mavisi", "Mor", "Neon yeşil"};
+    private static final int[] ACCENTS = {0xFFFF6A1A, 0xFFFF2D2D, 0xFF22D3EE, 0xFF8B5CF6, 0xFF7CFF4F, 0xFFFF2BD6, 0xFFF5FF3B};
+    private static final String[] ACCENT_NAMES = {"Kor turuncu", "Zırh kırmızısı", "Reaktör mavisi", "Mor", "Neon yeşil", "Neon pembe", "Neon sarı"};
 
     /** Bir sekme. web == null ise sekme uyuyor ya da ana sayfada. */
     static final class Tab {
         WebView web;
         Bitmap thumb;
-        String group = "";
+        String group = "", space = "Genel";
         String url = "", title = "Yeni sekme";
         boolean incognito, desktop;
         long used;
@@ -73,7 +73,11 @@ public class MainActivity extends Activity {
     final List<Tab> tabs = new ArrayList<>();
     Tab current;
     Store store;
-    private Screens screens;
+    Screens screens;
+    Extras extras;
+    Tab split;
+    String space = "Genel";
+    private boolean locked, asking, ownScreen;
     private FrameLayout panel;
     private LinearLayout bar;
     private FrameLayout content, fullscreen;
@@ -89,6 +93,10 @@ public class MainActivity extends Activity {
         super.onCreate(b);
         store = new Store(this);
         screens = new Screens(this);
+        extras = new Extras(this);
+        // Tam sayfa ekran goruntusu icin ilk WebView'dan once
+        WebView.enableSlowWholeDocumentDraw();
+        space = store.p.getString("space", "Genel");
         build();
         JSONArray saved = store.list("tabs");
         for (int i = 0; i < saved.length(); i++) {
@@ -97,12 +105,104 @@ public class MainActivity extends Activity {
             t.url = o.optString("u");
             t.title = o.optString("t");
             t.group = o.optString("g");
+            t.space = o.optString("w", "Genel");
             tabs.add(t);
         }
         String link = linkOf(getIntent());
         if (link != null) newTab(link, false);
         else if (tabs.isEmpty()) newTab("", false);
-        else select(tabs.get(Math.max(0, Math.min(store.p.getInt("current", 0), tabs.size() - 1))));
+        else {
+            Tab t = tabs.get(Math.max(0, Math.min(store.p.getInt("current", 0), tabs.size() - 1)));
+            space = t.space;
+            select(t);
+        }
+        ChannelJob.schedule(this);
+        if (store.p.getBoolean("appLock", false)) lock();
+    }
+
+    /** Kilit acilana kadar icerik gizli kalir. */
+    private void lock() {
+        locked = true;
+        chrome.setVisibility(View.INVISIBLE);
+        askUnlock();
+    }
+
+    @Override protected void onRestart() {
+        super.onRestart();
+        if (locked && !asking) askUnlock();
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        ownScreen = false;
+    }
+
+    /** Kendi actigimiz secicilere gidip donmek kilitlemez. */
+    @Override public void startActivityForResult(Intent i, int code) {
+        ownScreen = true;
+        super.startActivityForResult(i, code);
+    }
+
+    @Override protected void onStop() {
+        super.onStop();
+        if (isChangingConfigurations() || !store.p.getBoolean("appLock", false)
+                || !getSystemService(android.app.KeyguardManager.class).isDeviceSecure()) return;
+        if (ownScreen && getSystemService(android.os.PowerManager.class).isInteractive()) return;
+        locked = true;
+        exitFullscreen();
+        closePanel();
+        chrome.setVisibility(View.INVISIBLE);
+    }
+
+    private void askUnlock() {
+        asking = true;
+        extras.unlock("Forge kilitli", () -> { locked = false; chrome.setVisibility(View.VISIBLE); });
+    }
+
+    @Override protected void onUserLeaveHint() {
+        super.onUserLeaveHint();
+        if (customCallback != null) extras.enterPip();
+    }
+
+    // ---------- Calisma alanlari ----------
+
+    List<Tab> spaceTabs() {
+        List<Tab> l = new ArrayList<>();
+        for (Tab t : tabs) if (t.space.equals(space)) l.add(t);
+        return l;
+    }
+
+    void switchSpace(String name) {
+        space = name;
+        split = null;
+        store.p.edit().putString("space", name).apply();
+        Tab best = null;
+        for (Tab t : spaceTabs()) if (best == null || t.used > best.used) best = t;
+        if (best == null) newTab("", false);
+        else select(best);
+    }
+
+    void splitWith(Tab t) {
+        split = t;
+        if (t.web == null) { t.web = createWeb(t); t.web.loadUrl(t.url); }
+        show();
+    }
+
+    void refresh() { show(); }
+
+    void reload() { if (current.web != null) current.web.reload(); }
+
+    void sleepAll() {
+        split = null;
+        for (Tab t : tabs) if (t != current) destroy(t);
+        show();
+    }
+
+    void wipeTabs() {
+        split = null;
+        for (Tab t : tabs) destroy(t);
+        tabs.clear();
+        current = null;
     }
 
     private static String linkOf(Intent i) {
@@ -146,6 +246,15 @@ public class MainActivity extends Activity {
         address.setImeOptions(EditorInfo.IME_ACTION_GO);
         address.setBackground(Ui.round(this, Ui.FIELD, 22));
         address.setPadding(dp(16), 0, dp(16), 0);
+        android.view.GestureDetector swipe = new android.view.GestureDetector(this, new android.view.GestureDetector.SimpleOnGestureListener() {
+            @Override public boolean onFling(android.view.MotionEvent x, android.view.MotionEvent y, float vx, float vy) {
+                if (Math.abs(vx) < 1200 || Math.abs(vx) < 2 * Math.abs(vy) || !store.p.getBoolean("gestures", true)) return false;
+                List<Tab> l = spaceTabs();
+                if (l.size() > 1) select(l.get((l.indexOf(current) + (vx < 0 ? 1 : l.size() - 1)) % l.size()));
+                return true;
+            }
+        });
+        address.setOnTouchListener((v, e) -> !address.hasFocus() && swipe.onTouchEvent(e));
         address.setOnEditorActionListener((v, action, e) -> {
             if (action == EditorInfo.IME_ACTION_GO
                     || (e != null && e.getKeyCode() == KeyEvent.KEYCODE_ENTER && e.getAction() == KeyEvent.ACTION_DOWN)) {
@@ -231,7 +340,9 @@ public class MainActivity extends Activity {
         Tab t = new Tab();
         t.url = url;
         t.incognito = incognito;
+        t.space = space;
         tabs.add(t);
+        extras.beep();
         select(t);
     }
 
@@ -251,8 +362,22 @@ public class MainActivity extends Activity {
 
     private void show() {
         content.removeAllViews();
-        if (current.web != null) {
+        if (current.web != null && split != null && split != current && split.web != null) {
             current.web.onResume();
+            split.web.onResume();
+            LinearLayout two = new LinearLayout(this);
+            two.setOrientation(LinearLayout.VERTICAL);
+            detach(current.web);
+            detach(split.web);
+            two.addView(current.web, new LinearLayout.LayoutParams(-1, 0, 1));
+            View line = new View(this);
+            line.setBackgroundColor(accent());
+            two.addView(line, -1, dp(3));
+            two.addView(split.web, new LinearLayout.LayoutParams(-1, 0, 1));
+            content.addView(two);
+        } else if (current.web != null) {
+            current.web.onResume();
+            detach(current.web);
             content.addView(current.web);
         } else {
             content.addView(NewTabPage.build(this, current.incognito));
@@ -261,7 +386,11 @@ public class MainActivity extends Activity {
         address.setVisibility(current.web == null ? View.INVISIBLE : View.VISIBLE);
         address.clearFocus();
         progress.setVisibility(View.INVISIBLE);
-        tabCount.setText(String.valueOf(tabs.size()));
+        tabCount.setText(String.valueOf(spaceTabs().size()));
+    }
+
+    private static void detach(View v) {
+        if (v.getParent() != null) ((ViewGroup) v.getParent()).removeView(v);
     }
 
     /** RAM siniri: en son kullanilan N sekme disindakiler uyutulur. */
@@ -270,7 +399,7 @@ public class MainActivity extends Activity {
         List<Tab> awake = new ArrayList<>();
         for (Tab t : tabs) if (t.web != null) awake.add(t);
         awake.sort((a, b) -> Long.compare(b.used, a.used));
-        for (int i = limit; i < awake.size(); i++) if (awake.get(i) != current) destroy(awake.get(i));
+        for (int i = limit; i < awake.size(); i++) if (awake.get(i) != current && awake.get(i) != split) destroy(awake.get(i));
     }
 
     private void destroy(Tab t) {
@@ -281,7 +410,9 @@ public class MainActivity extends Activity {
     }
 
     void close(Tab t) {
-        int i = tabs.indexOf(t);
+        if (t == split) split = null;
+        extras.beep();
+        int i = spaceTabs().indexOf(t);
         if (!t.incognito && !t.url.isEmpty()) {
             JSONArray old = store.list("closed"), a = new JSONArray();
             a.put(Store.item(t.title, t.url));
@@ -290,9 +421,9 @@ public class MainActivity extends Activity {
         }
         destroy(t);
         tabs.remove(t);
-        if (tabs.isEmpty()) { current = null; newTab("", false); }
-        else if (t == current) { current = null; select(tabs.get(Math.max(0, i - 1))); }
-        else { tabCount.setText(String.valueOf(tabs.size())); persist(); }
+        if (spaceTabs().isEmpty()) { current = null; newTab("", false); }
+        else if (t == current) { current = null; select(spaceTabs().get(Math.max(0, i - 1))); }
+        else { show(); persist(); }
     }
 
     void persist() {
@@ -302,7 +433,7 @@ public class MainActivity extends Activity {
             if (t.incognito) continue;
             if (t == current) index = a.length();
             JSONObject o = Store.item(t.title, t.url);
-            try { o.put("g", t.group); }
+            try { o.put("g", t.group).put("w", t.space); }
             catch (org.json.JSONException e) { throw new IllegalStateException(e); }
             a.put(o);
         }
@@ -311,7 +442,7 @@ public class MainActivity extends Activity {
 
     /** Sekme izgarasi icin kucuk resim. */
     void snapshot() {
-        if (current == null || content.getChildCount() == 0) return;
+        if (current == null || content.getChildCount() == 0 || panel.getVisibility() == View.VISIBLE) return;
         View v = content.getChildAt(0);
         if (v.getWidth() == 0 || v.getHeight() == 0) return;
         float scale = 360f / v.getWidth();
@@ -352,6 +483,11 @@ public class MainActivity extends Activity {
         else if (!s.contains(" ") && s.contains(".") && !s.startsWith(".") && !s.endsWith(".")) url = "https://" + s;
         else url = store.searchUrl(s);
         if (url.startsWith("http://") && store.p.getBoolean("httpsOnly", false)) url = "https://" + url.substring(7);
+        String target = url;
+        if (!extras.warn(target, () -> load(target))) load(target);
+    }
+
+    private void load(String url) {
         if (current.web == null) current.web = createWeb(current);
         current.url = url;
         current.web.loadUrl(url);
@@ -420,7 +556,8 @@ public class MainActivity extends Activity {
                     v.loadUrl("https://" + url.substring(7));
                     return true;
                 }
-                if (URLUtil.isHttpUrl(url) || URLUtil.isHttpsUrl(url)) return false;
+                if (URLUtil.isHttpUrl(url) || URLUtil.isHttpsUrl(url))
+                    return r.isForMainFrame() && extras.warn(url, () -> v.loadUrl(url));
                 if (r.hasGesture()) openExternal(url);
                 return true;
             }
@@ -440,6 +577,8 @@ public class MainActivity extends Activity {
                 tab.url = url;
                 if (v.getTitle() != null) tab.title = v.getTitle();
                 if (!tab.incognito) store.addHistory(tab.title, url);
+                extras.dark(v, url);
+                extras.inject(tab, v, url);
                 persist();
             }
 
@@ -448,12 +587,20 @@ public class MainActivity extends Activity {
                 Ui.toast(MainActivity.this, "Güvenlik sertifikası geçersiz, sayfa engellendi");
             }
 
+            @Override public void onReceivedError(WebView v, WebResourceRequest r, android.webkit.WebResourceError e) {
+                if (r.isForMainFrame() && tab == current && e.getErrorCode() == ERROR_HOST_LOOKUP && !online()) extras.game(true);
+            }
+
             @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) {
                 destroy(tab);
                 if (tab == current) show();
                 return true;
             }
         };
+    }
+
+    private boolean online() {
+        return getSystemService(android.net.ConnectivityManager.class).getActiveNetwork() != null;
     }
 
     private WebChromeClient chromeClient(Tab tab) {
@@ -704,6 +851,8 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onActivityResult(int req, int res, Intent data) {
+        if (req == Extras.LOCK) asking = false;
+        if (extras.result(req, res, data)) return;
         if (req == FILES && fileCallback != null) {
             fileCallback.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(res, data));
             fileCallback = null;
@@ -717,7 +866,8 @@ public class MainActivity extends Activity {
 
     @SuppressWarnings("deprecation")
     @Override public void onBackPressed() {
-        if (customCallback != null) exitFullscreen();
+        if (locked) moveTaskToBack(true);
+        else if (customCallback != null) exitFullscreen();
         else if (panel.getVisibility() == View.VISIBLE) closePanel();
         else if (current.web != null && current.web.canGoBack()) current.web.goBack();
         else if (current.web != null) home();

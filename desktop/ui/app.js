@@ -390,7 +390,7 @@ function openMenu() {
     item('İndirilenler', ACTIONS.downloads, 'Ctrl+J'), item('Yer imleri', () => openList('Yer imleri', 'bookmarks')), item('Son sekmeler', () => openList('Son kapatılan sekmeler', 'closed')), item('Şifreler', openVault),
     current.view ? h('hr') : '', ...(current.view ? [item('Bu siteye şifre doldur', fillPassword), item('Bu sayfadaki şifreyi kaydet', savePassword), item('Sayfada bul', ACTIONS.find, 'Ctrl+F'),
       item('Adresi kopyala', () => { call('copy', current.url); toast('Kopyalandı'); })] : []), h('hr'),
-    item('Komut çubuğu', openCommand, 'Ctrl+K'), item('GX Kontrol', openGx), item('Eklentiler', openExtensions), item('YouTube bildirimleri', openChannels),
+    item('Komut çubuğu', openCommand, 'Ctrl+K'), item('GX Kontrol', openGx), item('Eklentiler', openExtensions), item('YouTube bildirimleri', openChannels), item('Cihaza gönder (telefon)', openDevices),
     current.view ? h('hr') : '', ...(current.view ? [item('Okuma modu', reader), item('Sayfayı Türkçeye çevir', translate), item('Videoyu küçük pencerede aç', pip),
       item('Tam sayfa ekran görüntüsü', fullShot, 'Ctrl+Shift+S'), item(split ? 'Bölünmüş ekranı kapat' : 'Yan yana aç', toggleSplit), item('Bu sitede karanlık mod aç/kapat', darkSite)] : []),
     item('Mini oyun', () => openGame()), item('Panik düğmesi', panic, 'Ctrl+Shift+X'), h('hr'),

@@ -172,6 +172,28 @@ module.exports = ({ getState, save, send, getWin, file, portable, lockVault }) =
       save(); await checkChannels(true);
       return S().channels;
     },
+    pairNew: () => { S().pair = L.newCode(); save(); return S().pair; },
+    pairSet: (value) => { const c = value === '' ? '' : L.cleanCode(value); if (value !== '' && !c) throw new Error('Kod 12 karakter olmalı'); S().pair = c; save(); return c; },
+    linkSend: async (u, t) => {
+      const code = S().pair;
+      if (!code || !/^https?:\/\//i.test(u)) throw new Error('Önce bir sayfa aç');
+      const r = await net.fetch(`https://ntfy.sh/${L.topic(code)}?firebase=no`, { method: 'POST', body: L.sealLink(code, JSON.stringify({ from: 'pc', u, t: String(t).slice(0, 200) })), signal: AbortSignal.timeout(10000) });
+      if (!r.ok) throw new Error('Gönderilemedi (' + r.status + ')');
+    },
+    linkReceive: async () => {
+      const code = S().pair;
+      if (!code) return [];
+      const out = [];
+      for (const line of (await text(`https://ntfy.sh/${L.topic(code)}/json?poll=1`)).split('\n')) {
+        try {
+          const m = JSON.parse(line);
+          if (m.event !== 'message') continue;
+          const o = JSON.parse(L.openLink(code, m.message));
+          if (o.from !== 'pc' && /^https?:\/\//i.test(o.u)) out.unshift({ u: o.u, t: String(o.t || o.u) });
+        } catch { /* baska kodla yazilmis ya da bozuk */ }
+      }
+      return out;
+    },
     ytDrop: (id) => { S().channels = S().channels.filter((c) => c.id !== id); save(); return S().channels; },
     update: async () => {
       const r = JSON.parse(await text('https://api.github.com/repos/FaikStark/Forge-Browser/releases/tags/windows'));
