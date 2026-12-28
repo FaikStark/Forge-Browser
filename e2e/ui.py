@@ -33,6 +33,9 @@ def find(pattern, scroll=True):
             adb('shell', 'input', 'swipe', str(w * 2 // 3), str(h * 7 // 10), str(w * 2 // 3), str(h * 4 // 10), '400')
         time.sleep(2)
     print('CRASH ' + adb('logcat', '-d', '-s', 'AndroidRuntime:E')[-2500:].replace('\n', '\nCRASH '))
+    for l in adb('logcat', '-d').splitlines():
+        if re.search(r'starkforge|Fatal signal|am_crash|am_kill|ANR in|lowmemorykiller', l) and 'uiautomator' not in l:
+            print('IZ ' + l[19:320])
     print('ODAK ' + ' '.join(l.strip() for l in adb('shell', 'dumpsys', 'window').splitlines() if 'mCurrentFocus' in l))
     raise AssertionError('bulunamadı: ' + pattern + ' / ekran: ' + texts()[:600])
 
@@ -45,6 +48,7 @@ def tap(pattern):
 def back():
     adb('shell', 'input', 'keyevent', '4')
     time.sleep(2)
+    print('GERI ' + ' '.join(l.strip() for l in adb('shell', 'dumpsys', 'window').splitlines() if 'mCurrentFocus' in l) + ' || ' + texts()[:200], flush=True)
 
 def alive(step):
     crash = adb('logcat', '-d', '-s', 'AndroidRuntime:E')
