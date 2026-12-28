@@ -31,10 +31,13 @@ def find(pattern, scroll=True):
         if scroll and i > 1:
             adb('shell', 'input', 'swipe', '540', '1500', '540', '900', '300')
         time.sleep(2)
+    print('CRASH ' + adb('logcat', '-d', '-s', 'AndroidRuntime:E')[-2500:].replace('\n', '\nCRASH '))
+    print('ODAK ' + ' '.join(l.strip() for l in adb('shell', 'dumpsys', 'window').splitlines() if 'mCurrentFocus' in l))
     raise AssertionError('bulunamadı: ' + pattern + ' / ekran: ' + texts()[:600])
 
 def tap(pattern):
     x, y = find(pattern)
+    print('DOKUN', pattern, x, y, flush=True)
     adb('shell', 'input', 'tap', str(x), str(y))
     time.sleep(2)
 
